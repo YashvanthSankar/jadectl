@@ -271,7 +271,6 @@ No. This repository holds only the `jadectl` CLI (MIT). Jade itself is at [jade.
 
 These are planned, **not shipped yet**. Follow along at [jade.yup.fyi](https://jade.yup.fyi).
 
-- A Claude Code plugin with hooks, so progress and checkpoints happen without the agent remembering to call them.
 - Answering an agent's question from your phone.
 - Proof of done on finished tasks.
 - Live share pages: a link anyone can open to watch a run.
