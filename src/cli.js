@@ -16,7 +16,7 @@ export const COMMANDS = [
   {
     name: "connect",
     summary: "Connect Claude Code, Codex and Cursor on this machine (one browser approval)",
-    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor] [--yes] [--no-browser] [--json]",
+    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor] [--yes] [--no-browser] [--no-plugin] [--json]",
     run: (_pos, flags, io) => connect(flags, io),
   },
   { name: "next", summary: "Claim the next task (prefers this repo's project)", usage: "jadectl next [--project KEY]", run: agent("next") },

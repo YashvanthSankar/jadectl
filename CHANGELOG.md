@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `connect` offers to install the Jade plugin for Claude Code
+  ([jade-plugin](https://github.com/YashvanthSankar/jade-plugin)): it asks first, `--yes` accepts and `--no-plugin`
+  skips. Silent when `claude` isn't on PATH or the plugin is already installed; inside a Claude Code session, on
+  Windows, or without a terminal it only prints the two `claude plugin` commands. `--json` reports a `plugin` field.
+
 ## [0.1.1] - 2026-12-10
 
 ### Changed

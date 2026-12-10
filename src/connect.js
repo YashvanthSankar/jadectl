@@ -3,6 +3,7 @@ import { ApiError, call, explain, normalizeServer } from "./api.js";
 import { str } from "./args.js";
 import { forgetKey, loadCredentials, saveKeys } from "./credentials.js";
 import { AGENT_GUIDE } from "./guide.js";
+import { offerPlugin } from "./plugin.js";
 import { cleanText, safeOpenUrl } from "./safety.js";
 import { TOOLS, TOOL_NAME, configureTool, detectTools } from "./tools.js";
 
@@ -35,6 +36,8 @@ export async function connect(flags, io) {
   // Server text is cleaned of control characters before it reaches the terminal.
   const say = (s) => !json && io.out(`${cleanText(s)}\n`);
   let tools = pickTools(flags, io);
+  // Claude Code gets the offer of the Jade plugin at the end (also on Windows, where only its commands are printed).
+  const offer = tools.includes("claude-code") ? () => offerPlugin(flags, io, say) : async () => null;
   if (io.platform === "win32" && tools.includes("claude-code")) {
     // Claude Code's CLI is a .cmd on Windows, which only runs through cmd.exe: not safe with a key in its arguments.
     // Left out before any key is made (Free has 2).
@@ -68,8 +71,9 @@ export async function connect(flags, io) {
     }
   }
   if (!missing.length) {
-    if (json) io.out(`${JSON.stringify({ ok: true, alreadyConnected: true, server, tools })}\n`);
-    else say(`Already connected to ${server}: ${tools.map((t) => TOOL_NAME[t]).join(", ")}.`);
+    if (!json) say(`Already connected to ${server}: ${tools.map((t) => TOOL_NAME[t]).join(", ")}.`);
+    const plugin = await offer();
+    if (json) io.out(`${JSON.stringify({ ok: true, alreadyConnected: true, server, tools, ...(plugin ? { plugin } : {}) })}\n`);
     return 0;
   }
 
@@ -144,8 +148,9 @@ export async function connect(flags, io) {
     say(`  ${r.ok ? "✓" : "✗"} ${TOOL_NAME[k.tool] ?? k.tool} ${r.ok ? "connected" : "not set up"}: ${r.message}`);
   }
   for (const s of result.skipped ?? []) say(`  – ${TOOL_NAME[s.tool] ?? s.tool} skipped: ${s.message ?? s.reason}`);
+  const plugin = await offer();
   if (json) {
-    io.out(`${JSON.stringify({ ok: lines.every((l) => l.ok), server, workspace: result.workspace ?? null, connected: lines, skipped: result.skipped ?? [] })}\n`);
+    io.out(`${JSON.stringify({ ok: lines.every((l) => l.ok), server, workspace: result.workspace ?? null, connected: lines, skipped: result.skipped ?? [], ...(plugin ? { plugin } : {}) })}\n`);
   } else {
     say("");
     say(`  Workspace: ${result.workspace ?? "?"}. Restart your agent tools so they load the new server.`);

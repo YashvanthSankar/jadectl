@@ -168,7 +168,7 @@ describe("jadectl connect", () => {
       },
     });
     expect(await main(["connect", "--server", "https://jade.example.com", "--tools", "claude-code", "--yes", "--no-browser"], f.io)).toBe(0);
-    const claude = f.runs.filter((r) => r.cmd === "claude").map((r) => r.args.join(" "));
+    const claude = f.runs.filter((r) => r.cmd === "claude" && r.args[0] === "mcp").map((r) => r.args.join(" "));
     expect(claude[0]).toBe("mcp get jade");
     expect(claude).toContain("mcp remove jade --scope user");
     expect(claude.some((a) => a.includes("--scope project"))).toBe(false);

@@ -92,8 +92,9 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | --- | --- |
 | `--server <url>` | Your Jade server. Default `https://jade.yup.fyi`. |
 | `--tools claude-code,codex,cursor` | Which tools to connect. Default: the ones installed here. |
-| `--yes` | Replace an existing `jade` server in Claude Code without asking. |
+| `--yes` | Replace an existing `jade` server in Claude Code, and install the Jade plugin, without asking. |
 | `--no-browser` | Print the link instead of opening it. |
+| `--no-plugin` | Don't offer the Jade plugin for Claude Code. |
 | `--json` | Machine-readable output. |
 
 ### Agent command details
@@ -132,6 +133,12 @@ No agent command ever prompts or opens a browser. Only `ask --wait` waits, and o
 - **Windows:** Claude Code isn't set up by `connect` yet. Its CLI is a `.cmd` file, which only runs through `cmd.exe`,
   and passing a key through a shell isn't safe. jadectl skips it *before* any key is made and connects the other tools.
   Add Jade to Claude Code from Jade's **Agents** page (**New key**) instead.
+- **The Jade plugin for Claude Code:** at the end, `connect` offers to install
+  [jade-plugin](https://github.com/YashvanthSankar/jade-plugin), which briefs each Claude Code session from its task
+  and saves progress and checkpoints as you work. It asks first (`--yes` accepts, `--no-plugin` skips), then runs
+  `claude plugin marketplace add YashvanthSankar/jade-plugin` and `claude plugin install jade@jade --scope user`.
+  It says nothing when `claude` isn't installed or the plugin already is, and only prints those two commands when run
+  inside a Claude Code session, on Windows, or without a terminal to ask in.
 - **Free plan:** Free includes 2 agent keys. If you connect three tools, the keys that fit are made, and both the page
   and the terminal say which tool was skipped.
 - **Installed a tool later?** Run `npx jadectl connect` again. Only the missing tool needs an approval.
