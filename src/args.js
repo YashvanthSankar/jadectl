@@ -6,7 +6,7 @@
  * @returns {{ positionals: string[], flags: Record<string, string | boolean> }}
  */
 export function parseArgs(argv, spec = {}) {
-  const booleans = new Set(["help", "version", "json", "yes", "browser", "open", "wait", "plugin", ...(spec.booleans ?? [])]);
+  const booleans = new Set(["help", "version", "json", "yes", "browser", "open", "wait", "advance", "dry-run", "plugin", "import", ...(spec.booleans ?? [])]);
   /** @type {string[]} */
   const positionals = [];
   /** @type {Record<string, string | boolean>} */

@@ -43,6 +43,8 @@ export function expect(actual, label) {
       toBe: (want) => check(Object.is(actual, want), `expected ${show(actual)} to be ${show(want)}`),
       toEqual: (want) => check(equals(actual, want), `expected ${show(actual)} to equal ${show(want)}`),
       toMatchObject: (want) => check(equals(actual, want, true), `expected ${show(actual)} to match ${show(want)}`),
+      toBeUndefined: () => check(actual === undefined, `expected ${show(actual)} to be undefined`),
+      toMatch: (re) => check(typeof actual === "string" && re.test(actual), `expected ${show(actual)} to match ${re}`),
       toBeNull: () => check(actual === null, `expected ${show(actual)} to be null`),
       toBeTruthy: () => check(Boolean(actual), `expected ${show(actual)} to be truthy`),
       toBeLessThan: (n) => check(/** @type {number} */ (actual) < n, `expected ${show(actual)} to be less than ${n}`),

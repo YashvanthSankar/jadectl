@@ -3,10 +3,17 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.2] - 2026-12-10
 
 ### Added
 
+- `jadectl import`: the cold start. Sends the README's start, `CLAUDE.md` / `AGENTS.md` line hashes, recent commit
+  subjects, TODOs, scripts and folders so the first brief knows the project. Skips secret-looking files and lines and
+  symlinks; `--dry-run` sends nothing.
+- `jadectl brief`, `plan`, `decide` and `note`: the session brief, the task's plan and decisions, and notes on the page.
+  Replies carry people's comments, quoted as data.
+- `connect` offers `import` in a git repo, before the plugin offer. It asks `[y/N]` (default No) or takes `--import`;
+  `--no-import` skips it. `--yes` and `--json` never import, and without a terminal it only prints the command.
 - `connect` offers to install the Jade plugin for Claude Code
   ([jade-plugin](https://github.com/YashvanthSankar/jade-plugin)): it asks `[y/N]`, `--plugin` installs without
   asking, `--no-plugin` skips, and `--yes` never installs it. It checks the `jade` marketplace is that repo before
@@ -47,6 +54,7 @@ First public release.
 - Server text is stripped of control characters and escape sequences before it reaches the terminal.
 - On Windows, Claude Code is skipped before any key is made (its CLI only runs through `cmd.exe`).
 
-[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/YashvanthSankar/jadectl/releases/tag/v0.1.0
