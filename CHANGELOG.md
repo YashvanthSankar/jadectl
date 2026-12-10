@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
+### Changed
+
+- The package now points at this public repository (`repository`, `bugs`, keywords) and ships the full README.
+- Tests run standalone with `node --test` on Node 18, 20, 22 and 24, on Linux, macOS and Windows. No change to the CLI.
+
 ## [0.1.0] - 2026-12-10
 
 First public release.
@@ -29,5 +36,6 @@ First public release.
 - Server text is stripped of control characters and escape sequences before it reaches the terminal.
 - On Windows, Claude Code is skipped before any key is made (its CLI only runs through `cmd.exe`).
 
-[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/YashvanthSankar/jadectl/releases/tag/v0.1.0

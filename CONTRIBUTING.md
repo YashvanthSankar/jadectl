@@ -30,7 +30,7 @@ HOME="$(mktemp -d)" node bin/jadectl.js connect --tools codex --no-browser
 - **Tests for every change.** All I/O goes through the `Io` object in `src/io.js`; `test/helpers.js` fakes it (temp
   HOME, scripted fetch, a clock that moves when the CLI sleeps), so tests never touch the network or your real configs.
 - **Fictional data only** in tests, docs and examples (the `Orbit` workspace, projects `ORB` and `LUM`).
-- CI runs on Linux, macOS and Windows with Node 18, 20 and 22. Mind paths and file modes on Windows.
+- CI runs on Linux, macOS and Windows with Node 18, 20, 22 and 24. Mind paths and file modes on Windows.
 
 ## Pull requests
 
