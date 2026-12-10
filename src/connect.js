@@ -37,7 +37,7 @@ export async function connect(flags, io) {
   const say = (s) => !json && io.out(`${cleanText(s)}\n`);
   let tools = pickTools(flags, io);
   // Claude Code gets the offer of the Jade plugin at the end (also on Windows, where only its commands are printed).
-  const offer = tools.includes("claude-code") ? () => offerPlugin(flags, io, say) : async () => null;
+  const offer = tools.includes("claude-code") ? () => offerPlugin(flags, io, say, { defaultServer: server === DEFAULT_SERVER }) : async () => null;
   if (io.platform === "win32" && tools.includes("claude-code")) {
     // Claude Code's CLI is a .cmd on Windows, which only runs through cmd.exe: not safe with a key in its arguments.
     // Left out before any key is made (Free has 2).

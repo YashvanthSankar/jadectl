@@ -5,6 +5,21 @@ import { backup, readIf, writePrivate } from "./files.js";
 export const TOOLS = ["claude-code", "codex", "cursor"];
 export const TOOL_NAME = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor" };
 
+/** The server the Jade plugin's own MCP server points at unless JADE_SERVER says otherwise. */
+const DEFAULT_PLUGIN_SERVER = "https://jade.yup.fyi";
+
+/** True when the Jade plugin is installed (its MCP server then serves Jade in Claude Code). */
+async function pluginHasMcp(io) {
+  const list = await io.run("claude", ["plugin", "list", "--json"]);
+  if (list.code !== 0) return false;
+  try {
+    const installed = JSON.parse(list.stdout);
+    return Array.isArray(installed) && installed.some((p) => p?.id === "jade@jade" && p?.enabled !== false);
+  } catch {
+    return false;
+  }
+}
+
 /** The MCP server's name in every tool's config. */
 export const SERVER_NAME = "jade";
 
@@ -83,6 +98,9 @@ export async function configureTool(tool, { io, server, key, yes }) {
   const url = mcpUrl(server);
   if (tool === "claude-code") {
     if (!io.which("claude")) return { ok: false, message: "`claude` isn't on your PATH. Install Claude Code, then run jadectl connect again." };
+    // The Jade plugin brings its own MCP server for Jade's default server, keyed from the credentials file: don't add
+    // a second one (with the key in Claude Code's config).
+    if (server === DEFAULT_PLUGIN_SERVER && (await pluginHasMcp(io))) return { ok: true, message: "the Jade plugin provides the MCP server (key saved for it)" };
     const existing = await io.run("claude", ["mcp", "get", SERVER_NAME]);
     if (existing.code === 0) {
       let replace = yes;

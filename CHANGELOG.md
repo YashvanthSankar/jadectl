@@ -8,9 +8,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `connect` offers to install the Jade plugin for Claude Code
-  ([jade-plugin](https://github.com/YashvanthSankar/jade-plugin)): it asks first, `--yes` accepts and `--no-plugin`
-  skips. Silent when `claude` isn't on PATH or the plugin is already installed; inside a Claude Code session, on
-  Windows, or without a terminal it only prints the two `claude plugin` commands. `--json` reports a `plugin` field.
+  ([jade-plugin](https://github.com/YashvanthSankar/jade-plugin)): it asks `[y/N]`, `--plugin` installs without
+  asking, `--no-plugin` skips, and `--yes` never installs it. It checks the `jade` marketplace is that repo before
+  installing. Silent when `claude` isn't on PATH or the plugin is already installed; inside Claude Code, Codex or
+  Cursor, on Windows, or without a terminal it only prints the two `claude plugin` commands. `--json` reports a
+  `plugin` field.
+- With the plugin installed, `connect` no longer adds a second (user-scope) Jade MCP server for Jade's default
+  server, and removes it when it installs the plugin.
 
 ## [0.1.1] - 2026-12-10
 
