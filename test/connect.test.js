@@ -168,10 +168,79 @@ describe("jadectl connect", () => {
       },
     });
     expect(await main(["connect", "--server", "https://jade.example.com", "--tools", "claude-code", "--yes", "--no-browser"], f.io)).toBe(0);
-    const claude = f.runs.filter((r) => r.cmd === "claude").map((r) => r.args.join(" "));
+    const claude = f.runs.filter((r) => r.cmd === "claude" && r.args[0] === "mcp").map((r) => r.args.join(" "));
     expect(claude[0]).toBe("mcp get jade");
     expect(claude).toContain("mcp remove jade --scope user");
     expect(claude.some((a) => a.includes("--scope project"))).toBe(false);
     expect(claude.at(-1)).toBe(`mcp add --transport http jade https://jade.example.com/mcp --header Authorization: Bearer ${KEY_A} --scope user`);
+  });
+});
+
+describe("jadectl connect: the cold-start offer", () => {
+  const keys = [{ tool: "cursor", key: KEY_B, name: "Cursor on sams-mbp" }];
+  const argv = ["connect", "--server", "https://jade.example.com/", "--tools", "cursor", "--no-browser"];
+  const repoWorld = (over = {}) => {
+    const f = fakeIo(
+      [
+        ...deviceRoutes({ keys }),
+        ["GET /api/v1/projects", () => ({ body: { projects: [{ id: "p", key: "ORB", name: "Orbit" }] } })],
+        ["POST /api/v1/projects/ORB/import", () => ({ status: 201, body: { memory: { created: [{}], updated: [] }, skipped: [] } })],
+      ],
+      over,
+    );
+    f.io.run = async (_cmd, args) => {
+      const a = args.join(" ");
+      if (a === "rev-parse --show-toplevel") return { code: 0, stdout: `${f.home}/orbit\n`, stderr: "" };
+      if (a === "grep -n -I -E \\b(TODO|FIXME)\\b") return { code: 0, stdout: ".env:1:TODO\nsrc/a.ts:2:// TODO x\n", stderr: "" };
+      return { code: 1, stdout: "", stderr: "" };
+    };
+    return f;
+  };
+  const imported = (f) => f.calls.some((c) => c.path.endsWith("/import"));
+
+  it("without a terminal, or with only --yes, never imports: it prints the command", async () => {
+    const f = repoWorld();
+    expect(await main(argv, f.io)).toBe(0);
+    expect(imported(f)).toBe(false);
+    expect(f.stdout()).toContain("npx jadectl import");
+    const g = repoWorld();
+    expect(await main([...argv, "--yes"], g.io)).toBe(0);
+    expect(imported(g)).toBe(false);
+  });
+
+  it("--import imports the repo into the matching project after connecting, sending no secret files; outside a repo it does nothing", async () => {
+    const f = repoWorld();
+    expect(await main([...argv, "--import"], f.io), f.stderr()).toBe(0);
+    const imp = f.calls.find((c) => c.path === "/api/v1/projects/ORB/import");
+    expect(imp.auth).toBe(`Bearer ${KEY_B}`);
+    expect(imp.body.repo).toBe("orbit");
+    expect(imp.body.todos).toEqual([{ path: "src/a.ts", line: 2, text: "// TODO x" }]);
+    expect(f.stdout()).toContain("Imported orbit into ORB");
+    const g = fakeIo(deviceRoutes({ keys }));
+    expect(await main([...argv, "--import"], g.io)).toBe(0);
+    expect(imported(g)).toBe(false);
+  });
+
+  it("in a terminal it asks [y/N]: Enter or n skips, y imports; --no-import never asks", async () => {
+    const asked = [];
+    const answer = (a) => async (q) => (asked.push(q), a);
+    for (const [reply, expected] of [["", false], ["n", false], ["y", true]]) {
+      const f = repoWorld({ isTTY: true, ask: answer(reply) });
+      expect(await main(argv, f.io)).toBe(0);
+      expect(imported(f)).toBe(expected);
+    }
+    expect(asked.every((q) => q.includes("[y/N]"))).toBe(true);
+    const before = asked.length;
+    const n = repoWorld({ isTTY: true, ask: answer("y") });
+    expect(await main([...argv, "--no-import"], n.io)).toBe(0);
+    expect(asked.length).toBe(before);
+    expect(imported(n)).toBe(false);
+  });
+
+  it("with --json it never imports on a prompt and keeps stdout to one JSON object", async () => {
+    const f = repoWorld({ isTTY: true, ask: async () => "y" });
+    expect(await main([...argv, "--json"], f.io)).toBe(0);
+    expect(imported(f)).toBe(false);
+    expect(() => JSON.parse(f.stdout().trim())).not.toThrow();
   });
 });

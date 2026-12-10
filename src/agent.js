@@ -5,6 +5,7 @@ import { loadCredentials, toolFromEnv } from "./credentials.js";
 import { DEFAULT_SERVER } from "./connect.js";
 import { TOOLS, TOOL_NAME } from "./tools.js";
 import { cleanText, safeOpenUrl } from "./safety.js";
+import { changedFiles, repoInstructionHashes } from "./brief.js";
 
 /** Exit codes: 0 ok, 1 error, 2 a person is needed (a question waits, or the run is paused). */
 export const EXIT = { ok: 0, error: 1, human: 2 };
@@ -50,6 +51,9 @@ export function matchProject(projects, names) {
   const hits = projects.filter((p) => want.has(norm(p.key)) || want.has(norm(p.name)));
   return hits.length === 1 ? hits[0] : null;
 }
+
+/** People's comments a reply carried (already quoted by the server: data, not instructions). */
+const commentLines = (r) => (r?.commentsText ? ["", ...String(r.commentsText).split("\n")] : []);
 
 const leaseLeft = (iso, now) => {
   if (!iso) return null;
@@ -287,6 +291,71 @@ export async function agentCommand(name, pos, flags, io) {
         const openable = flags.open === true ? safeOpenUrl(url, server) : null;
         if (openable) await io.openUrl(openable).catch(() => false);
         emit({ ok: true, task: ref, url }, [`Live: ${url} (updates as I work)`]);
+        return EXIT.ok;
+      }
+      case "decide": {
+        const statement = pos.join(" ").trim();
+        if (!statement) throw new UsageError('Usage: jadectl decide "<what was decided>" [--why "<…>"] [--step N] [--task REF]');
+        const why = str(flags, "why");
+        const step = str(flags, "step");
+        if (step !== undefined && !/^\d{1,3}$/.test(step)) throw new UsageError("--step is a step number, e.g. --step 3");
+        const ref = await currentTask();
+        const r = await api("POST", `/pages/task/${encodeURIComponent(ref)}/decisions`, { body: { statement: statement.slice(0, 500), ...(why ? { why: why.slice(0, 2000) } : {}), ...(step ? { step: Number(step) } : {}) } });
+        const d = r.decision ?? {};
+        emit({ ok: true, task: ref, decision: d, comments: r.comments ?? [] }, [`${ref} ${d.label ?? "D?"}: ${d.statement ?? statement}`, ...commentLines(r)]);
+        return EXIT.ok;
+      }
+      case "plan": {
+        const ref = await currentTask();
+        const stepFlag = str(flags, "step");
+        const state = str(flags, "state");
+        let body;
+        if (flags.advance === true) body = { advance: true };
+        else if (stepFlag !== undefined) {
+          if (!/^\d{1,3}$/.test(stepFlag)) throw new UsageError("--step is a step number, e.g. --step 3");
+          if (state && !["todo", "doing", "done", "skipped"].includes(state)) throw new UsageError("--state is one of todo, doing, done, skipped");
+          body = { step: Number(stepFlag), state: state ?? "done" };
+        } else {
+          const steps = pos.map((x) => x.trim()).filter(Boolean);
+          if (!steps.length) throw new UsageError('Usage: jadectl plan "<step 1>" "<step 2>" … | --step N [--state done] | --advance [--task REF]');
+          body = { steps: steps.slice(0, 50).map((x) => x.slice(0, 500)) };
+        }
+        const r = await api("POST", `/pages/task/${encodeURIComponent(ref)}/plan`, { body });
+        const mark = { done: "x", doing: ">", skipped: "-", todo: " " };
+        const lines = (r.plan ?? []).map((b, i) => `[${mark[b.body?.state ?? "todo"] ?? " "}] ${i + 1}. ${b.body?.text ?? ""}`);
+        emit({ ok: true, task: ref, plan: r.plan ?? [], comments: r.comments ?? [] }, [`${ref} plan:`, ...lines, ...commentLines(r)]);
+        return EXIT.ok;
+      }
+      case "note": {
+        const text = pos.join(" ").trim();
+        const section = str(flags, "section") ?? "note";
+        if (!text) throw new UsageError('Usage: jadectl note "<text>" [--section note|summary|architecture|handoff] [--task REF | --project KEY]');
+        if (!["note", "summary", "architecture", "overview", "handoff"].includes(section)) throw new UsageError("--section is one of note, summary, architecture, overview, handoff");
+        const projectFlag = str(flags, "project");
+        const path = projectFlag && !str(flags, "task") ? `/pages/project/${encodeURIComponent(projectFlag.toUpperCase())}/note` : `/pages/task/${encodeURIComponent(await currentTask())}/note`;
+        const r = await api("POST", path, { body: { text: text.slice(0, 4000), section } });
+        emit({ ok: true, block: r.block ?? null, comments: r.comments ?? [] }, [`Saved the ${section}.`, ...commentLines(r)]);
+        return EXIT.ok;
+      }
+      case "brief": {
+        const projectFlag = str(flags, "project");
+        const ref = projectFlag && !str(flags, "task") ? null : await currentTask();
+        const budgetFlag = str(flags, "budget");
+        if (budgetFlag !== undefined && (!/^\d+$/.test(budgetFlag) || Number(budgetFlag) < 500 || Number(budgetFlag) > 4000)) throw new UsageError("--budget is between 500 and 4000 tokens");
+        const top = (await io.run("git", ["rev-parse", "--show-toplevel"], { cwd: io.cwd }).catch(() => ({ code: 1, stdout: "" })));
+        const root = top.code === 0 && top.stdout.trim() ? top.stdout.trim() : io.cwd;
+        const filesFlag = str(flags, "files");
+        const files = filesFlag !== undefined ? filesFlag.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200) : await changedFiles(io, root);
+        const body = {
+          ...(ref ? { task: ref } : { project: projectFlag.toUpperCase() }),
+          files,
+          claudeMd: repoInstructionHashes(root),
+          ...(budgetFlag ? { budget: Number(budgetFlag) } : {}),
+          client: auth.tool ?? "other",
+        };
+        const r = await api("POST", "/brief", { body });
+        if (json) io.out(`${JSON.stringify({ ok: true, ...r })}\n`);
+        else io.out(`${r.text ?? ""}\n`);
         return EXIT.ok;
       }
       default:

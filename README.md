@@ -74,9 +74,14 @@ flowchart LR
 
 ```text
 jadectl connect      Connect Claude Code, Codex and Cursor on this machine (one browser approval)
+jadectl import       Import this repo (README, commits, TODOs, scripts) so the first brief knows the project
+jadectl brief        The session brief: what to know before you start, within a token budget
 jadectl next         Claim the next task (prefers this repo's project)
 jadectl claim        Claim a task by its ref
 jadectl progress     Say what you're doing now (keeps the claim alive)
+jadectl plan         Set the task's plan, or tick a step
+jadectl decide       Record a decision and why on the task
+jadectl note         Write a note, the summary or an architecture note on the page
 jadectl checkpoint   Save where you are, so any agent can resume
 jadectl ask          Ask the person a question (exit 2 while waiting)
 jadectl done         Complete the task
@@ -92,14 +97,23 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | --- | --- |
 | `--server <url>` | Your Jade server. Default `https://jade.yup.fyi`. |
 | `--tools claude-code,codex,cursor` | Which tools to connect. Default: the ones installed here. |
-| `--yes` | Replace an existing `jade` server in Claude Code without asking. |
+| `--yes` | Replace an existing `jade` server in Claude Code without asking. (It does not install the plugin.) |
 | `--no-browser` | Print the link instead of opening it. |
+| `--import` | In a git repo, import it after connecting (as `jadectl import`) without asking. |
+| `--no-import` | Don't offer the repo import. |
+| `--plugin` | Install the Jade plugin for Claude Code without asking. |
+| `--no-plugin` | Don't offer the Jade plugin for Claude Code. |
 | `--json` | Machine-readable output. |
 
 ### Agent command details
 
 | Command | What it does |
 | --- | --- |
+| `jadectl import [--project KEY] [--dry-run]` | The cold start. Sends facts about this repo so the first brief knows the project: the start of the README, hashes of `CLAUDE.md` / `AGENTS.md` lines (never the lines), the last 50 commit subjects, `TODO` / `FIXME` lines in tracked files, `package.json` scripts and top-level folders. Never reads `.env`, keys or credential files, or follows symlinks; lines that look like secrets are dropped. `--dry-run` prints what would be sent and sends nothing. |
+| `jadectl brief [--task REF \| --project KEY] [--files a,b] [--budget 500..4000]` | Prints the session brief: the task, plan, decisions, memory and rules that matter for the files you are touching, ranked and kept within the token budget (default taken from the server). Without `--files` it uses the files changed on this branch. |
+| `jadectl plan "<step>" "<step>" …` / `--step N [--state done\|doing\|todo\|skipped]` / `--advance` | Sets the task's plan, ticks a step, or moves to the next one. |
+| `jadectl decide "<decision>" [--why "<…>"] [--step N]` | Records a decision, and why, on the task's page. |
+| `jadectl note "<text>" [--section note\|summary\|architecture\|overview\|handoff] [--task REF \| --project KEY]` | Writes to the task's page, or the project's with `--project`. People's replies to your notes come back with the command. |
 | `jadectl next [--project KEY]` | Claims the next task and prints its ref, title, description, the last checkpoint and the project's memory. Without `--project` it prefers the project whose key or name matches this git repo (remote or folder name) when exactly one does. |
 | `jadectl claim <REF>` | Claims that task (for example `ORB-12`). |
 | `jadectl progress "<text>"` | One line on what you're doing, shown live. Renews the claim. |
@@ -132,6 +146,21 @@ No agent command ever prompts or opens a browser. Only `ask --wait` waits, and o
 - **Windows:** Claude Code isn't set up by `connect` yet. Its CLI is a `.cmd` file, which only runs through `cmd.exe`,
   and passing a key through a shell isn't safe. jadectl skips it *before* any key is made and connects the other tools.
   Add Jade to Claude Code from Jade's **Agents** page (**New key**) instead.
+- **The Jade plugin for Claude Code:** at the end, `connect` offers to install
+  [jade-plugin](https://github.com/YashvanthSankar/jade-plugin), which briefs each Claude Code session from its task
+  and saves progress and checkpoints as you work. It asks `[y/N]` (No unless you type y); `--plugin` installs without
+  asking, `--no-plugin` skips the offer, and `--yes` never installs it. It runs
+  `claude plugin marketplace add YashvanthSankar/jade-plugin`, checks that the `jade` marketplace really is that repo,
+  then runs `claude plugin install jade@jade --scope user`. It says nothing when `claude` isn't installed or the
+  plugin already is, and only prints the two commands inside Claude Code, Codex or Cursor, on Windows, or without a
+  terminal to ask in.
+- **Importing the repo:** in a git repo, `connect` offers `jadectl import` first (before the plugin offer). Like the plugin
+  it asks `[y/N]` (No unless you type y); `--import` runs it without asking, `--no-import` skips the offer, and `--yes`
+  never imports. Without a terminal, with `--json`, or inside an agent tool it only prints `npx jadectl import`.
+- **One Jade MCP server in Claude Code:** the plugin brings its own (its key comes from jadectl's credentials file).
+  For Jade's default server, `connect` doesn't add the user-scope `jade` server when the plugin is installed, and
+  removes it once it installs the plugin (Claude Code 2.1.238 or newer; the prompt says so). Self-hosted servers
+  keep theirs.
 - **Free plan:** Free includes 2 agent keys. If you connect three tools, the keys that fit are made, and both the page
   and the terminal say which tool was skipped.
 - **Installed a tool later?** Run `npx jadectl connect` again. Only the missing tool needs an approval.

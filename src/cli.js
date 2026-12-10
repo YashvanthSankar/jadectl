@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { UsageError, parseArgs } from "./args.js";
-import { agentCommand } from "./agent.js";
+import { agentCommand, resolveAuth, NO_KEY } from "./agent.js";
+import { importRepo } from "./import.js";
 import { connect } from "./connect.js";
 import { AGENT_GUIDE } from "./guide.js";
 import { redact } from "./tools.js";
@@ -16,7 +17,7 @@ export const COMMANDS = [
   {
     name: "connect",
     summary: "Connect Claude Code, Codex and Cursor on this machine (one browser approval)",
-    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor] [--yes] [--no-browser] [--json]",
+    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor] [--yes] [--no-browser] [--plugin | --no-plugin] [--import | --no-import] [--json]",
     run: (_pos, flags, io) => connect(flags, io),
   },
   { name: "next", summary: "Claim the next task (prefers this repo's project)", usage: "jadectl next [--project KEY]", run: agent("next") },
@@ -33,6 +34,24 @@ export const COMMANDS = [
   { name: "release", summary: "Hand the task back", usage: 'jadectl release [--note "<…>"] [--task REF]', run: agent("release") },
   { name: "status", summary: "Your claimed tasks, leases, and what waits on the person", usage: "jadectl status", run: agent("status") },
   { name: "live", summary: "The link where the person watches you work", usage: "jadectl live [--task REF] [--open]", run: agent("live") },
+  {
+    name: "import",
+    summary: "Import this repo (README, commits, TODOs, scripts) so the first brief knows the project",
+    usage: "jadectl import [--project KEY] [--dry-run] [--json]",
+    run: async (_pos, flags, io) => {
+      if (flags["dry-run"] === true) return importRepo(flags, io, { key: "", server: "" });
+      const auth = resolveAuth(flags, io);
+      if (!auth) {
+        io.err(`${NO_KEY}\n`);
+        return 1;
+      }
+      return importRepo(flags, io, auth);
+    },
+  },
+  { name: "brief", summary: "The session brief: what to know before you start (ranked, within a token budget)", usage: "jadectl brief [--task REF | --project KEY] [--files a,b] [--budget 500..4000] [--json]", run: agent("brief") },
+  { name: "plan", summary: "Set the task's plan, or tick a step", usage: 'jadectl plan "<step>" "<step>" … | --step N [--state done|doing|todo|skipped] | --advance [--task REF]', run: agent("plan") },
+  { name: "decide", summary: "Record a decision and why on the task", usage: 'jadectl decide "<decision>" [--why "<…>"] [--step N] [--task REF]', run: agent("decide") },
+  { name: "note", summary: "Write a note, the summary or an architecture note on the page", usage: 'jadectl note "<text>" [--section note|summary|architecture|overview|handoff] [--task REF | --project KEY]', run: agent("note") },
   {
     name: "agent-guide",
     summary: "Print the lines to paste into a repo's CLAUDE.md or AGENTS.md",
