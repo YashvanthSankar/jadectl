@@ -1,0 +1,303 @@
+import { basename } from "node:path";
+import { ApiError, call, explain, normalizeServer } from "./api.js";
+import { UsageError, str } from "./args.js";
+import { loadCredentials, toolFromEnv } from "./credentials.js";
+import { DEFAULT_SERVER } from "./connect.js";
+import { TOOLS, TOOL_NAME } from "./tools.js";
+import { cleanText, safeOpenUrl } from "./safety.js";
+
+/** Exit codes: 0 ok, 1 error, 2 a person is needed (a question waits, or the run is paused). */
+export const EXIT = { ok: 0, error: 1, human: 2 };
+export const NO_KEY = "Run `npx jadectl connect` once (a person approves it).";
+
+/**
+ * The key and server the agent commands use: JADE_KEY (with JADE_SERVER or --server), else what `connect` saved,
+ * for the tool this runs under (--as overrides). Never prompts, never starts a browser sign-in.
+ * @param {import("./io.js").Io} io
+ */
+export function resolveAuth(flags, io) {
+  const as = str(flags, "as");
+  if (as && !TOOLS.includes(as)) throw new UsageError(`--as must be one of ${TOOLS.join(", ")}`);
+  const creds = loadCredentials(io);
+  const given = str(flags, "server") ?? io.env.JADE_SERVER;
+  if (io.env.JADE_KEY) return { key: io.env.JADE_KEY, server: normalizeServer(given ?? creds.default ?? DEFAULT_SERVER), tool: as ?? toolFromEnv(io.env) };
+  const server = given ? normalizeServer(given) : creds.default;
+  const keys = server ? creds.servers[server]?.keys ?? {} : {};
+  const tool = as ?? toolFromEnv(io.env);
+  const pick = tool && keys[tool] ? tool : as ? null : TOOLS.find((t) => keys[t]);
+  if (!server || !pick) return null;
+  return { key: keys[pick].key, server, tool: pick };
+}
+
+/** This repo and branch, from git (best effort). */
+async function gitInfo(io) {
+  const run = async (...args) => {
+    const r = await io.run("git", args, { cwd: io.cwd }).catch(() => ({ code: 1, stdout: "" }));
+    return r.code === 0 ? r.stdout.trim() : "";
+  };
+  const remote = await run("remote", "get-url", "origin");
+  const top = await run("rev-parse", "--show-toplevel");
+  const branch = await run("rev-parse", "--abbrev-ref", "HEAD");
+  const fromRemote = remote ? basename(remote.replace(/\.git$/, "").replace(/[:/]+$/, "")).replace(/^.*:/, "") : "";
+  return { repo: fromRemote || (top ? basename(top) : ""), folder: top ? basename(top) : basename(io.cwd), branch: branch && branch !== "HEAD" ? branch : "" };
+}
+
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The one project whose key or name matches the repo (remote name or folder), or null when none or several do. */
+export function matchProject(projects, names) {
+  const want = new Set(names.map(norm).filter((n) => n.length >= 2));
+  const hits = projects.filter((p) => want.has(norm(p.key)) || want.has(norm(p.name)));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+const leaseLeft = (iso, now) => {
+  if (!iso) return null;
+  const m = Math.round((new Date(iso).getTime() - now) / 60000);
+  if (m <= 0) return "lease ran out";
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`;
+};
+
+/**
+ * The agent commands, over the REST API the MCP tools use. Each returns an exit code and prints plain lines, or one
+ * JSON object with --json. None of them prompts; only `ask --wait` waits for a person.
+ * @param {string} name
+ * @param {string[]} pos
+ * @param {Record<string, string | boolean>} flags
+ * @param {import("./io.js").Io} io
+ */
+export async function agentCommand(name, pos, flags, io) {
+  const json = flags.json === true;
+  const emit = (obj, lines) => {
+    if (json) io.out(`${JSON.stringify(obj)}\n`);
+    else for (const l of lines) io.out(`${cleanText(l)}\n`);
+  };
+  const fail = (message, code = EXIT.error, extra = {}) => {
+    if (json) io.out(`${JSON.stringify({ ok: false, error: extra.error ?? "error", message, ...extra })}\n`);
+    else io.err(`${cleanText(message)}\n`);
+    return code;
+  };
+
+  const auth = resolveAuth(flags, io);
+  if (!auth) return fail(NO_KEY, EXIT.error, { error: "no_key" });
+  const { key, server } = auth;
+  const api = (method, path, opts = {}) => call(io, server, method, path, { key, ...opts });
+  const client = auth.tool ? TOOL_NAME[auth.tool] : undefined;
+
+  /** --task, else the one task this key has in progress. */
+  const currentTask = async () => {
+    const given = str(flags, "task");
+    if (given) return given.toUpperCase();
+    const mine = ((await api("GET", "/agents/me/tasks")).tasks ?? []).filter((t) => t.status === "in_progress");
+    if (mine.length === 1) return mine[0].ref;
+    if (!mine.length) throw new UsageError("This key holds no task right now. Pass --task <REF>, or run `jadectl next`.");
+    throw new UsageError(`This key holds ${mine.length} tasks (${mine.map((t) => t.ref).join(", ")}). Pass --task <REF>.`);
+  };
+  const meta = async () => {
+    const g = await gitInfo(io);
+    return { ...(client ? { client } : {}), ...(g.repo ? { repo: g.repo.slice(0, 100) } : {}), ...(g.branch ? { branch: g.branch.slice(0, 100) } : {}) };
+  };
+  const show = (claimed, extra = []) => {
+    const t = claimed.task;
+    const lines = [`${t.ref}  ${t.title}`];
+    if (t.description?.trim()) lines.push("", t.description.trim());
+    const cp = claimed.checkpoint;
+    const cpData = cp?.checkpoint ?? cp?.data ?? cp;
+    if (cpData && (cpData.done || cpData.next)) lines.push("", "Last checkpoint:", `  Done: ${cpData.done ?? ""}`, `  Next: ${cpData.next ?? ""}`, ...(cpData.blockers ? [`  Blockers: ${cpData.blockers}`] : []));
+    const mem = claimed.memory;
+    const entries = Array.isArray(mem?.entries) ? mem.entries : Array.isArray(mem) ? mem : [];
+    if (entries.length) lines.push("", "Project memory:", ...entries.slice(0, 20).map((m) => `  - [${m.kind ?? "note"}] ${m.text}`));
+    return [...lines, ...extra];
+  };
+
+  try {
+    switch (name) {
+      case "next": {
+        const projectFlag = str(flags, "project");
+        const projects = (await api("GET", "/projects")).projects ?? [];
+        let prefer = null;
+        if (projectFlag) {
+          prefer = projects.find((p) => p.key.toUpperCase() === projectFlag.toUpperCase());
+          if (!prefer) return fail(`This key can't see a project ${projectFlag.toUpperCase()}.`, EXIT.error, { error: "not_found" });
+        } else {
+          const g = await gitInfo(io);
+          prefer = matchProject(projects, [g.repo, g.folder]);
+        }
+        const m = await meta();
+        const tryClaim = async (ref) => {
+          try {
+            return await api("POST", `/tasks/${encodeURIComponent(ref)}/claim`, { body: m });
+          } catch (e) {
+            if (e instanceof ApiError && e.status === 409 && ["claimed", "assigned_to_person", "closed", "in_trash"].includes(e.body?.code)) return null;
+            throw e;
+          }
+        };
+        let claimed = null;
+        if (prefer) {
+          const mine = ((await api("GET", "/agents/me/tasks")).tasks ?? []).filter((t) => t.projectId === prefer.id && t.status !== "blocked");
+          const ordered = [...mine.filter((t) => t.status === "in_progress"), ...mine.filter((t) => t.status !== "in_progress")];
+          for (const t of ordered.slice(0, 5)) if (!claimed) claimed = await tryClaim(t.ref);
+          if (!claimed) {
+            const open = ((await api("GET", "/tasks", { query: { projectKey: prefer.key, status: "todo" } })).tasks ?? []).filter((t) => !t.assigneeUserId && !t.assigneeAgentKeyId && !t.deletedAt);
+            open.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+            for (const t of open.slice(0, 5)) if (!claimed) claimed = await tryClaim(t.ref);
+          }
+          if (!claimed && projectFlag) {
+            emit({ ok: true, task: null, project: prefer.key }, [`Nothing to do in ${prefer.key} right now.`]);
+            return EXIT.ok;
+          }
+        }
+        for (let i = 0; !claimed && i < 3; i++) {
+          const n = await api("GET", "/agents/me/next", { query: { includeUnassigned: "true" } });
+          if (!n?.task) break;
+          claimed = await tryClaim(n.task.ref);
+        }
+        if (!claimed) {
+          emit({ ok: true, task: null }, ["Nothing to do right now."]);
+          return EXIT.ok;
+        }
+        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}. Report with \`jadectl progress\`; finish with \`jadectl done\`.`]));
+        return EXIT.ok;
+      }
+      case "claim": {
+        const ref = pos[0];
+        if (!ref) throw new UsageError("Usage: jadectl claim <REF>");
+        const claimed = await api("POST", `/tasks/${encodeURIComponent(ref.toUpperCase())}/claim`, { body: await meta() });
+        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}.`]));
+        return EXIT.ok;
+      }
+      case "progress": {
+        const text = pos.join(" ").trim();
+        if (!text) throw new UsageError('Usage: jadectl progress "<what you are doing>" [--task REF]');
+        const ref = await currentTask();
+        const r = await api("POST", `/tasks/${encodeURIComponent(ref)}/progress`, { body: { note: text.slice(0, 500), ...(await meta()) } });
+        emit({ ok: true, task: ref, run: r.run ?? null }, [`${ref}: ${text.slice(0, 500)}`]);
+        return EXIT.ok;
+      }
+      case "checkpoint": {
+        const done = str(flags, "done");
+        const next = str(flags, "next");
+        if (!done || !next) throw new UsageError('Usage: jadectl checkpoint --done "<…>" --next "<…>" [--files a,b] [--blockers "<…>"] [--task REF]');
+        const files = str(flags, "files");
+        const blockers = str(flags, "blockers");
+        const ref = await currentTask();
+        const body = { done, next, ...(files ? { files: files.split(",").map((f) => f.trim()).filter(Boolean) } : {}), ...(blockers ? { blockers } : {}) };
+        const r = await api("POST", `/tasks/${encodeURIComponent(ref)}/checkpoint`, { body });
+        emit({ ok: true, task: ref, checkpoint: r.checkpoint ?? null }, [`Checkpoint saved on ${ref}.`]);
+        return EXIT.ok;
+      }
+      case "ask": {
+        const question = pos.join(" ").trim();
+        if (!question) throw new UsageError('Usage: jadectl ask "<question>" [--task REF] [--wait] [--timeout <minutes>]');
+        const timeoutFlag = str(flags, "timeout");
+        const minutes = timeoutFlag === undefined ? 30 : Number(timeoutFlag);
+        if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) throw new UsageError("--timeout is in minutes: a number above 0 (at most 1440).");
+        const ref = await currentTask();
+        await api("POST", `/tasks/${encodeURIComponent(ref)}/ask`, { body: { question: question.slice(0, 1000) } });
+        if (flags.wait !== true) {
+          emit({ ok: true, task: ref, waiting: true }, [`Asked on ${ref}. The answer comes back on \`jadectl status\` or \`jadectl ask --wait\`.`]);
+          return EXIT.human;
+        }
+        if (!json) io.err(`Asked on ${ref}. Waiting for the answer…\n`);
+        const until = io.now() + minutes * 60_000;
+        // Politely: every 15 s at first, then every 30 s. Each read also keeps the claim alive. A dropped connection
+        // or a 429 waits longer (Retry-After, or doubling up to 5 minutes) instead of giving up.
+        let backoff = 0;
+        for (let i = 0; io.now() < until; i++) {
+          await io.sleep(backoff || (i < 20 ? 15_000 : 30_000));
+          let r;
+          try {
+            r = await api("GET", `/tasks/${encodeURIComponent(ref)}`);
+            backoff = 0;
+          } catch (e) {
+            if (e instanceof ApiError && (e.code === "network" || e.status === 429 || e.status >= 500)) {
+              backoff = e.retryAfter ? e.retryAfter * 1000 : Math.min(300_000, Math.max(30_000, backoff * 2));
+              continue;
+            }
+            throw e;
+          }
+          if (r?.answer) {
+            const text = typeof r.answer === "string" ? r.answer : r.answer.text ?? JSON.stringify(r.answer);
+            emit({ ok: true, task: ref, answer: r.answer }, [`Answer: ${text}`]);
+            return EXIT.ok;
+          }
+        }
+        emit({ ok: true, task: ref, waiting: true, answer: null }, [`No answer yet on ${ref}. Check later with \`jadectl status\`.`]);
+        return EXIT.human;
+      }
+      case "done": {
+        const ref = await currentTask();
+        const note = str(flags, "note");
+        if (note) await api("POST", `/tasks/${encodeURIComponent(ref)}/notes`, { body: { text: note } });
+        const r = await api("POST", `/tasks/${encodeURIComponent(ref)}/complete`, { body: {} });
+        emit({ ok: true, task: r.task ?? { ref } }, [`Done: ${ref}. Run \`jadectl next\` for more.`]);
+        return EXIT.ok;
+      }
+      case "release": {
+        const ref = await currentTask();
+        const note = str(flags, "note");
+        await api("POST", `/tasks/${encodeURIComponent(ref)}/release`, { body: note ? { note } : {} });
+        emit({ ok: true, task: ref }, [`Released ${ref}: back to To do for someone else.`]);
+        return EXIT.ok;
+      }
+      case "status": {
+        const tasks = (await api("GET", "/agents/me/tasks")).tasks ?? [];
+        const held = tasks.filter((t) => t.status === "in_progress");
+        const rows = [];
+        for (const t of held) {
+          const runs = await api("GET", `/tasks/${encodeURIComponent(t.ref)}/runs`).catch(() => ({ runs: [] }));
+          const run = (runs.runs ?? []).find((r) => !r.endedAt) ?? null;
+          rows.push({
+            ref: t.ref,
+            title: t.title,
+            runId: run?.id ?? null,
+            state: run?.state ?? null,
+            leaseExpiresAt: run?.leaseExpiresAt ?? null,
+            lastNote: run?.lastNote ?? null,
+            question: run?.question && !run?.answeredAt ? run.question : null,
+            answer: run?.answer ?? null,
+            paused: Boolean(run?.pausedAt),
+          });
+        }
+        const waiting = rows.filter((r) => r.question || r.paused);
+        const queued = tasks.filter((t) => t.status !== "in_progress").map((t) => ({ ref: t.ref, title: t.title, status: t.status }));
+        const lines = [];
+        if (!rows.length) lines.push("No task claimed right now. Run `jadectl next`.");
+        for (const r of rows) {
+          const bits = [leaseLeft(r.leaseExpiresAt, io.now()) && `lease ${leaseLeft(r.leaseExpiresAt, io.now())}`, r.paused && "PAUSED by a person: stop work", r.question && `waiting on the person: ${r.question}`, r.answer && `answered: ${r.answer}`].filter(Boolean);
+          lines.push(`${r.ref}  ${r.title}`, `  ${bits.join(" · ") || "in progress"}`);
+          if (r.lastNote) lines.push(`  last progress: ${r.lastNote}`);
+        }
+        if (queued.length) lines.push("", `Assigned and waiting: ${queued.map((q) => q.ref).join(", ")}`);
+        emit({ ok: true, claimed: rows, assigned: queued, waitingOnHuman: waiting.map((r) => r.ref) }, lines);
+        return waiting.length ? EXIT.human : EXIT.ok;
+      }
+      case "live": {
+        const ref = await currentTask();
+        const projectKey = ref.split("-")[0];
+        let url = `${server}/p/${encodeURIComponent(projectKey)}?task=${encodeURIComponent(ref)}`;
+        const runs = await api("GET", `/tasks/${encodeURIComponent(ref)}/runs`).catch(() => ({ runs: [] }));
+        const run = (runs.runs ?? []).find((r) => !r.endedAt);
+        if (run?.id) {
+          // The run page (when this server has it) is the better view; the task drawer works everywhere.
+          const runUrl = `${server}/agents/runs/${encodeURIComponent(run.id)}`;
+          const head = await io.fetch(runUrl, { method: "HEAD", redirect: "manual" }).catch(() => null);
+          if (head && head.status === 200) url = runUrl;
+        }
+        const openable = flags.open === true ? safeOpenUrl(url, server) : null;
+        if (openable) await io.openUrl(openable).catch(() => false);
+        emit({ ok: true, task: ref, url }, [`Live: ${url} (updates as I work)`]);
+        return EXIT.ok;
+      }
+      default:
+        throw new UsageError(`Unknown command: ${name}`);
+    }
+  } catch (e) {
+    if (e instanceof UsageError) return fail(e.message, EXIT.error, { error: "usage" });
+    if (e instanceof ApiError) {
+      const paused = e.status === 409 && e.body?.code === "paused";
+      return fail(explain(e, server), paused ? EXIT.human : EXIT.error, { error: paused ? "paused" : e.code, status: e.status });
+    }
+    throw e;
+  }
+}

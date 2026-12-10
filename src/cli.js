@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { UsageError, parseArgs } from "./args.js";
+import { agentCommand } from "./agent.js";
+import { connect } from "./connect.js";
+import { AGENT_GUIDE } from "./guide.js";
+import { redact } from "./tools.js";
+
+export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
+/**
+ * The commands, in the order help lists them. `run` gets (positionals, flags, io) and returns an exit code. Adding a
+ * command is one entry here.
+ */
+const agent = (name) => (pos, flags, io) => agentCommand(name, pos, flags, io);
+export const COMMANDS = [
+  {
+    name: "connect",
+    summary: "Connect Claude Code, Codex and Cursor on this machine (one browser approval)",
+    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor] [--yes] [--no-browser] [--json]",
+    run: (_pos, flags, io) => connect(flags, io),
+  },
+  { name: "next", summary: "Claim the next task (prefers this repo's project)", usage: "jadectl next [--project KEY]", run: agent("next") },
+  { name: "claim", summary: "Claim a task by its ref", usage: "jadectl claim <REF>", run: agent("claim") },
+  { name: "progress", summary: "Say what you're doing now (keeps the claim alive)", usage: 'jadectl progress "<text>" [--task REF]', run: agent("progress") },
+  {
+    name: "checkpoint",
+    summary: "Save where you are, so any agent can resume",
+    usage: 'jadectl checkpoint --done "<…>" --next "<…>" [--files a,b] [--blockers "<…>"] [--task REF]',
+    run: agent("checkpoint"),
+  },
+  { name: "ask", summary: "Ask the person a question (exit 2 while waiting)", usage: 'jadectl ask "<question>" [--task REF] [--wait] [--timeout MIN]', run: agent("ask") },
+  { name: "done", summary: "Complete the task", usage: 'jadectl done [--note "<…>"] [--task REF]', run: agent("done") },
+  { name: "release", summary: "Hand the task back", usage: 'jadectl release [--note "<…>"] [--task REF]', run: agent("release") },
+  { name: "status", summary: "Your claimed tasks, leases, and what waits on the person", usage: "jadectl status", run: agent("status") },
+  { name: "live", summary: "The link where the person watches you work", usage: "jadectl live [--task REF] [--open]", run: agent("live") },
+  {
+    name: "agent-guide",
+    summary: "Print the lines to paste into a repo's CLAUDE.md or AGENTS.md",
+    usage: "jadectl agent-guide",
+    run: async (_pos, _flags, io) => {
+      io.out(`${AGENT_GUIDE}\n`);
+      return 0;
+    },
+  },
+];
+
+export function helpText() {
+  const w = Math.max(...COMMANDS.map((c) => c.name.length));
+  return [
+    `jadectl ${VERSION}: your coding agents and Jade`,
+    "",
+    "Usage: npx jadectl <command> [options]",
+    "",
+    "Commands:",
+    ...COMMANDS.map((c) => `  ${c.name.padEnd(w)}  ${c.summary}`),
+    "",
+    "Options for every agent command: --json (machine-readable), --task REF, --as claude-code|codex|cursor, --server URL.",
+    "Agent commands use JADE_KEY if set, else the key `jadectl connect` saved. Exit codes: 0 ok, 1 error, 2 a person is needed.",
+    "",
+    "Start here: npx jadectl connect",
+    "Run `jadectl <command> --help` for a command's options. Docs: https://jade.yup.fyi/docs/agents",
+    "",
+  ].join("\n");
+}
+
+/**
+ * @param {string[]} argv
+ * @param {import("./io.js").Io} io
+ * @returns {Promise<number>}
+ */
+export async function main(argv, io) {
+  let parsed;
+  try {
+    parsed = parseArgs(argv);
+  } catch (e) {
+    io.err(`${e.message}\n`);
+    return 1;
+  }
+  const { positionals, flags } = parsed;
+  if (flags.version) {
+    io.out(`${VERSION}\n`);
+    return 0;
+  }
+  const [name, ...rest] = positionals;
+  if (!name) {
+    io.out(helpText());
+    return flags.help ? 0 : 0;
+  }
+  if (name === "help") {
+    io.out(helpText());
+    return 0;
+  }
+  const cmd = COMMANDS.find((c) => c.name === name);
+  if (!cmd) {
+    io.err(`Unknown command: ${name}\n\n${helpText()}`);
+    return 1;
+  }
+  if (flags.help) {
+    io.out(`${cmd.summary}.\n\nUsage: ${cmd.usage}\n`);
+    return 0;
+  }
+  try {
+    return await cmd.run(rest, flags, io);
+  } catch (e) {
+    // Plain words, never a stack (a request could hold a key; redact anyway).
+    io.err(`${e instanceof UsageError ? e.message : redact(e?.message ?? String(e))}\n`);
+    return 1;
+  }
+}

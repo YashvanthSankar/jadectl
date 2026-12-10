@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in jadectl doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Never paste an agent key** (`jade_live_…`) or the contents of `~/.config/jadectl/credentials.json`.
+        Security problems go to the address in [SECURITY.md](https://github.com/YashvanthSankar/jadectl/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+      placeholder: |
+        I ran `npx jadectl connect --tools codex` and …
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The terminal output (keys are never printed, but check anyway). `--json` output helps too.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: jadectl version
+      description: "`npx jadectl --version`"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows, Other]
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      description: "`node --version`"
+  - type: dropdown
+    id: tools
+    attributes:
+      label: Agent tools involved
+      multiple: true
+      options: [Claude Code, Codex, Cursor, None / not sure]
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: jade.yup.fyi, or your own Jade server?

@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest something jadectl should do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you (or your agent) trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+      description: The command, flag or behaviour you have in mind. Example output helps.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+  - type: dropdown
+    id: tools
+    attributes:
+      label: Agent tools involved
+      multiple: true
+      options: [Claude Code, Codex, Cursor, Another MCP client, Not tool-specific]

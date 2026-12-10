@@ -1,0 +1,45 @@
+{
+  "name": "jadectl",
+  "version": "0.1.0",
+  "description": "Connect your coding agents (Claude Code, Codex, Cursor) to Jade in one command, and let them take, report and finish tasks.",
+  "license": "MIT",
+  "author": "Yashvanth S",
+  "type": "module",
+  "bin": {
+    "jadectl": "bin/jadectl.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YashvanthSankar/jadectl.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YashvanthSankar/jadectl/issues"
+  },
+  "homepage": "https://jade.yup.fyi/docs/agents",
+  "keywords": [
+    "jade",
+    "cli",
+    "mcp",
+    "model-context-protocol",
+    "claude-code",
+    "codex",
+    "cursor",
+    "ai-agents",
+    "coding-agents",
+    "agent-orchestration",
+    "mission-control",
+    "developer-tools"
+  ],
+  "scripts": {
+    "test": "node --test"
+  }
+}

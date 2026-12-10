@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-10
+
+First public release.
+
+### Added
+
+- `jadectl connect`: one browser approval per machine (device-code flow) connects Claude Code, Codex and Cursor. One
+  agent key per tool; keys are never printed. Running it again when everything works prints "Already connected".
+  - Claude Code: `claude mcp add` at user scope (asks before replacing an existing `jade` server; `--yes` replaces).
+  - Codex: `[mcp_servers.jade]` in `~/.codex/config.toml`, backed up first.
+  - Cursor: `mcpServers.jade` in `~/.cursor/mcp.json`, backed up first.
+  - Options: `--server`, `--tools`, `--yes`, `--no-browser`, `--json`.
+- Agent commands over the Jade REST API: `next`, `claim`, `progress`, `checkpoint`, `ask` (with `--wait`), `done`,
+  `release`, `status`, `live`, plus `agent-guide` for `CLAUDE.md` / `AGENTS.md`. Every command takes `--json`,
+  `--task` and `--as`. Exit codes: `0` ok, `1` error, `2` a person is needed.
+- Keys saved in `~/.config/jadectl/credentials.json` (owner-only, written atomically). `JADE_KEY` and `JADE_SERVER`
+  override them.
+
+### Security
+
+- Only `http(s)` links on the chosen server's origin are opened, never through a shell.
+- Server text is stripped of control characters and escape sequences before it reaches the terminal.
+- On Windows, Claude Code is skipped before any key is made (its CLI only runs through `cmd.exe`).
+
+[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/YashvanthSankar/jadectl/releases/tag/v0.1.0
