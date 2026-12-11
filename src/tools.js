@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { backup, readIf, writePrivate } from "./files.js";
+import { codexHome, ensureCodexInstructions, tilde } from "./instructions.js";
 
 /** The agent tools jadectl can connect, in the order keys are made (Free keeps the first two). */
 export const TOOLS = ["claude-code", "codex", "cursor"];
@@ -114,12 +115,14 @@ export async function configureTool(tool, { io, server, key, yes }) {
     return { ok: true, message: "added to Claude Code (all your projects)" };
   }
   if (tool === "codex") {
-    const path = join(io.home, ".codex", "config.toml");
+    const path = join(codexHome(io), "config.toml");
     const before = readIf(path);
     const next = codexConfig(before, url, key);
     const bak = backup(path, io.now());
     writePrivate(path, next);
-    return { ok: true, message: `wrote ~/.codex/config.toml${bak ? " (backup next to it)" : ""}` };
+    // MCP alone isn't enough: Codex doesn't call Jade unless its instructions say to (see instructions.js).
+    const ins = ensureCodexInstructions(io);
+    return { ok: true, message: `wrote ${tilde(io, path)}${bak ? " (backup next to it)" : ""}; ${ins.message}` };
   }
   if (tool === "cursor") {
     const path = join(io.home, ".cursor", "mcp.json");

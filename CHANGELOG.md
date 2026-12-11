@@ -3,6 +3,17 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-12
+
+### Added
+
+- `jadectl connect` adds a short block (between `<!-- jade:start -->` and `<!-- jade:end -->`) to Codex's global instructions, `~/.codex/AGENTS.md` (or `$CODEX_HOME`, or `AGENTS.override.md` when you have one). It tells Codex to call Jade's `get_brief` with the repo's name at the start of every session and to follow the rules a person approved. With only the MCP server, Codex never called Jade in our benchmark. The block is replaced on every run, the rest of the file is kept, and a machine that is already connected gets it on its next `connect`.
+- `jadectl import` offers, where Cursor is installed, to write `.cursor/rules/jade.mdc` (`alwaysApply: true`) with the same lines, and to add them to the repo's `AGENTS.md` only if it already has one. Cursor has no global rules file. It asks `[y/N]` first; `--yes` skips the question and `--no-repo-rules` skips the offer. It prints what it wrote.
+
+### Changed
+
+- Codex's `config.toml` is written to `$CODEX_HOME` when that is set (as Codex reads it), else `~/.codex`.
+
 ## [0.1.4] - 2026-12-11
 
 ### Added

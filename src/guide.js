@@ -1,6 +1,6 @@
 /**
  * What `jadectl agent-guide` prints and `connect` shows: the lines a person pastes into a repo's CLAUDE.md or AGENTS.md
- * (jadectl never edits repo files itself). Mirrors https://jade.yup.fyi/docs/agent-guide and this repo's README.
+ * (jadectl edits repo files only when asked: `jadectl import` offers Jade's start-of-session lines for Cursor). Mirrors https://jade.yup.fyi/docs/agent-guide and this repo's README.
  */
 export const AGENT_GUIDE = `## Jade (jadectl)
 

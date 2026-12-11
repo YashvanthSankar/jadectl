@@ -37,7 +37,7 @@ export const COMMANDS = [
   {
     name: "import",
     summary: "Import this repo (README, commits, TODOs, scripts) so the first brief knows the project",
-    usage: "jadectl import [--project KEY] [--dry-run] [--json]",
+    usage: "jadectl import [--project KEY] [--dry-run] [--yes] [--no-repo-rules] [--json]",
     run: async (_pos, flags, io) => {
       if (flags["dry-run"] === true) return importRepo(flags, io, { key: "", server: "" });
       const auth = resolveAuth(flags, io);

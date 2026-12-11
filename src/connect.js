@@ -3,6 +3,7 @@ import { ApiError, call, explain, normalizeServer } from "./api.js";
 import { str } from "./args.js";
 import { forgetKey, loadCredentials, saveKeys } from "./credentials.js";
 import { AGENT_GUIDE } from "./guide.js";
+import { ensureCodexInstructions } from "./instructions.js";
 import { insideAgent, offerPlugin } from "./plugin.js";
 import { cleanText, safeOpenUrl } from "./safety.js";
 import { TOOLS, TOOL_NAME, configureTool, detectTools } from "./tools.js";
@@ -72,6 +73,11 @@ export async function connect(flags, io) {
   }
   if (!missing.length) {
     if (!json) say(`Already connected to ${server}: ${tools.map((t) => TOOL_NAME[t]).join(", ")}.`);
+    // Machines connected before 0.1.5 have Codex's MCP server but not its start-of-session lines.
+    if (tools.includes("codex")) {
+      const ins = ensureCodexInstructions(io);
+      if (ins.changed || !ins.ok) say(`  ${ins.ok ? "✓" : "✗"} Codex: ${ins.message}`);
+    }
     const plugin = await offer();
     if (json) io.out(`${JSON.stringify({ ok: true, alreadyConnected: true, server, tools, ...(plugin ? { plugin } : {}) })}\n`);
     return 0;
@@ -189,5 +195,5 @@ async function offerImport(flags, io, server, say) {
   const { importRepo } = await import("./import.js");
   const auth = resolveAuth({ server }, io);
   if (!auth) return;
-  await importRepo({}, io, auth).catch((e) => say(`  Import skipped: ${cleanText(e?.message ?? "failed")}`));
+  await importRepo({ ...(flags.yes === true ? { yes: true } : {}) }, io, auth).catch((e) => say(`  Import skipped: ${cleanText(e?.message ?? "failed")}`));
 }

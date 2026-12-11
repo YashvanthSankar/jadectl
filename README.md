@@ -110,7 +110,7 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 
 | Command | What it does |
 | --- | --- |
-| `jadectl import [--project KEY] [--dry-run]` | The cold start. Sends facts about this repo so the first brief knows the project: the start of the README, hashes of `CLAUDE.md` / `AGENTS.md` lines (never the lines), the last 50 commit subjects, `TODO` / `FIXME` lines in tracked files, `package.json` scripts and top-level folders. Never reads `.env`, keys or credential files, or follows symlinks; lines that look like secrets are dropped. `--dry-run` prints what would be sent and sends nothing. |
+| `jadectl import [--project KEY] [--dry-run] [--yes] [--no-repo-rules]` | The cold start. Sends facts about this repo so the first brief knows the project: the start of the README, hashes of `CLAUDE.md` / `AGENTS.md` lines (never the lines), the last 50 commit subjects, `TODO` / `FIXME` lines in tracked files, `package.json` scripts and top-level folders. Never reads `.env`, keys or credential files, or follows symlinks; lines that look like secrets are dropped. `--dry-run` prints what would be sent and sends nothing. |
 | `jadectl brief [--task REF \| --project KEY] [--files a,b] [--budget 500..4000]` | Prints the session brief: the task, plan, decisions, memory and rules that matter for the files you are touching, ranked and kept within the token budget (default taken from the server). Without `--files` it uses the files changed on this branch. With no `--task` or `--project`, and no single task held, it prints this repo's brief with no task claimed: the project's rules and gotchas, its decisions, the open tasks and where the last agent stopped. Jade finds the project from the repo's name (never the remote URL): the project a person imported this repo into, else the one whose key or name it is or is a whole word of; when that's ambiguous it says so instead of guessing. |
 | `jadectl search "<words or a question>" [--project KEY] [--group page\|decision\|session\|rule\|comment] [--limit N]` | Searches the notebook (what the brief left out): decisions and their why, page notes, comments, project memory, checkpoints and sessions. For a why question whose best match is a decision, it prints that decision's why word for word, with numbered sources. No AI: the same words give the same results. |
 | `jadectl plan "<step>" "<step>" …` / `--step N [--state done\|doing\|todo\|skipped]` / `--advance` | Sets the task's plan, ticks a step, or moves to the next one. |
@@ -142,8 +142,8 @@ No agent command ever prompts or opens a browser. Only `ask --wait` waits, and o
 | Tool | What `connect` does |
 | --- | --- |
 | **Claude Code** | Runs `claude mcp add --transport http jade <server>/mcp --header "Authorization: Bearer …" --scope user`, so Jade is available in all your projects. If a `jade` server already exists it asks first (`--yes` replaces it). It never uses project scope, which would write the key into the repo's `.mcp.json`. |
-| **Codex** | Adds or replaces `[mcp_servers.jade]` in `~/.codex/config.toml`. Every other line is kept, and a backup is saved next to the file first. |
-| **Cursor** | Adds or replaces `mcpServers.jade` in `~/.cursor/mcp.json`. Other servers are kept, and a backup is saved next to the file first. A file that isn't valid JSON is left alone. |
+| **Codex** | Adds or replaces `[mcp_servers.jade]` in `~/.codex/config.toml` (or `$CODEX_HOME`). Every other line is kept, and a backup is saved next to the file first. It also adds a short block between `<!-- jade:start -->` and `<!-- jade:end -->` to Codex's global `~/.codex/AGENTS.md` (or `AGENTS.override.md` if you have one), telling Codex to call Jade's `get_brief` at the start of every session. Without it Codex has Jade's tools but doesn't call them. Running `connect` again replaces the block; the rest of the file is kept. |
+| **Cursor** | Adds or replaces `mcpServers.jade` in `~/.cursor/mcp.json`. Other servers are kept, and a backup is saved next to the file first. A file that isn't valid JSON is left alone. Cursor has no global rules file, so `jadectl import` offers (per repo, `[y/N]`, `--yes` skips the question) to write `.cursor/rules/jade.mdc` (`alwaysApply: true`) with the same start-of-session lines, and to add them to the repo's `AGENTS.md` if it has one. |
 
 - **Windows:** Claude Code isn't set up by `connect` yet. Its CLI is a `.cmd` file, which only runs through `cmd.exe`,
   and passing a key through a shell isn't safe. jadectl skips it *before* any key is made and connects the other tools.
@@ -244,9 +244,10 @@ command) picks another. Keys are stored per server, so one machine can be connec
 ## FAQ
 
 **Does jadectl edit my repo?**
-No. It changes only your user-level tool configs (Claude Code at user scope, `~/.codex/config.toml`,
-`~/.cursor/mcp.json`) and its own credentials file. `agent-guide` prints the lines for `CLAUDE.md` or `AGENTS.md`; you
-paste them.
+Only if you say yes. `connect` changes your user-level tool configs (Claude Code at user scope, `~/.codex/config.toml`
+and `~/.codex/AGENTS.md`, `~/.cursor/mcp.json`) and its own credentials file. `jadectl import` asks before it writes
+`.cursor/rules/jade.mdc` (and the same lines in an `AGENTS.md` the repo already has). `agent-guide` prints the lines for
+`CLAUDE.md` or `AGENTS.md`; you paste them.
 
 **Where is my key?**
 In each tool's config and in `~/.config/jadectl/credentials.json` (or `$XDG_CONFIG_HOME/jadectl/`), readable only by

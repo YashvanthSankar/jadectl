@@ -1,10 +1,13 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ApiError, call, explain } from "./api.js";
 import { UsageError, str } from "./args.js";
 import { repoInstructionHashes } from "./brief.js";
 import { cleanText } from "./safety.js";
 import { secretKind } from "./secrets.js";
+import { ensureBlock, repoInstructionTargets } from "./instructions.js";
+import { insideAgent } from "./plugin.js";
+import { detectTools } from "./tools.js";
 
 /**
  * `jadectl import`: the cold start. Gathers facts about this repo locally — the README's start, CLAUDE.md / AGENTS.md
@@ -131,6 +134,7 @@ export async function importRepo(flags, io, auth) {
       say(`Imported ${facts.repo} into ${key}: overview and architecture notes, ${m.created?.length ?? 0} new and ${m.updated?.length ?? 0} updated facts (waiting for a person's review; briefs use them now).`);
       for (const s of r.skipped ?? []) say(`  skipped ${s.what}: ${s.reason}`);
     }
+    await offerRepoInstructions(flags, io, root, say);
     return 0;
   } catch (e) {
     if (e instanceof ApiError) {
@@ -140,4 +144,40 @@ export async function importRepo(flags, io, auth) {
     }
     throw e;
   }
+}
+
+/**
+ * Cursor has no global rules file, so after an import (where Cursor is installed) jadectl offers to write the
+ * start-of-session lines into this repo: .cursor/rules/jade.mdc (alwaysApply), and the same block in AGENTS.md only if
+ * the repo already has one. Writes only with consent: "y" at a [y/N] prompt in a terminal, or `--yes`. Without a
+ * terminal, with --json or inside an agent tool (and no --yes) it only says how. Prints what was written.
+ */
+export async function offerRepoInstructions(flags, io, root, say) {
+  if (flags["repo-rules"] === false) return;
+  if (flags["repo-rules"] !== true && !detectTools(io, existsSync).includes("cursor")) return;
+  const targets = repoInstructionTargets(root);
+  const list = targets.map((t) => t.rel).join(" and ");
+  let go = flags.yes === true;
+  if (!go) {
+    if (!io.isTTY || flags.json === true || insideAgent(io.env)) {
+      say(`  Optional: \`npx jadectl import --yes\` adds Jade's start-of-session lines to ${list}, so Cursor reads the brief first.`);
+      return;
+    }
+    say("");
+    say(`  Cursor only calls Jade when a rule tells it to. Add Jade's start-of-session lines to ${list} in this repo?`);
+    go = /^y(es)?$/i.test((await io.ask("  Write them? [y/N] ")).trim());
+    if (!go) {
+      say("  Not written. Run `npx jadectl import --yes` any time to add them.");
+      return;
+    }
+  }
+  for (const t of targets) {
+    try {
+      const r = ensureBlock(t.path, t.block, t.fresh);
+      say(`  ${r === "unchanged" ? "–" : "✓"} ${t.rel}: ${r === "unchanged" ? "already has Jade's lines" : r === "updated" ? "updated Jade's lines" : "added Jade's lines"}`);
+    } catch (e) {
+      say(`  ✗ ${t.rel}: ${cleanText(e?.message ?? "not written")}`);
+    }
+  }
+  say("  Commit them so every clone of this repo gets them.");
 }
