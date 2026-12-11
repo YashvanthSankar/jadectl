@@ -108,6 +108,8 @@ export async function agentCommand(name, pos, flags, io) {
     const cp = claimed.checkpoint;
     const cpData = cp?.checkpoint ?? cp?.data ?? cp;
     if (cpData && (cpData.done || cpData.next)) lines.push("", "Last checkpoint:", `  Done: ${cpData.done ?? ""}`, `  Next: ${cpData.next ?? ""}`, ...(cpData.blockers ? [`  Blockers: ${cpData.blockers}`] : []));
+    // The whole plan, done and remaining (the server agrees it with the checkpoint).
+    if (claimed.plan?.text) lines.push("", ...String(claimed.plan.text).split("\n"));
     const mem = claimed.memory;
     const entries = Array.isArray(mem?.entries) ? mem.entries : Array.isArray(mem) ? mem : [];
     if (entries.length) lines.push("", "Project memory:", ...entries.slice(0, 20).map((m) => `  - [${m.kind ?? "note"}] ${m.text}`));
@@ -160,14 +162,14 @@ export async function agentCommand(name, pos, flags, io) {
           emit({ ok: true, task: null }, ["Nothing to do right now."]);
           return EXIT.ok;
         }
-        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}. Report with \`jadectl progress\`; finish with \`jadectl done\`.`]));
+        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, plan: claimed.plan ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}. Report with \`jadectl progress\`; finish with \`jadectl done\`.`]));
         return EXIT.ok;
       }
       case "claim": {
         const ref = pos[0];
         if (!ref) throw new UsageError("Usage: jadectl claim <REF>");
         const claimed = await api("POST", `/tasks/${encodeURIComponent(ref.toUpperCase())}/claim`, { body: await meta() });
-        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}.`]));
+        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, plan: claimed.plan ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}.`]));
         return EXIT.ok;
       }
       case "progress": {
@@ -317,7 +319,13 @@ export async function agentCommand(name, pos, flags, io) {
           body = { step: Number(stepFlag), state: state ?? "done" };
         } else {
           const steps = pos.map((x) => x.trim()).filter(Boolean);
-          if (!steps.length) throw new UsageError('Usage: jadectl plan "<step 1>" "<step 2>" … | --step N [--state done] | --advance [--task REF]');
+          if (!steps.length) {
+            // No arguments: read the plan (all steps, with states), change nothing.
+            const r = await api("GET", `/tasks/${encodeURIComponent(ref)}`, { query: { include: "memory" } });
+            const p = r.plan ?? { steps: [], text: "" };
+            emit({ ok: true, task: ref, plan: p, comments: r.comments ?? [] }, [...(p.text ? String(p.text).split("\n") : [`${ref} has no plan yet. Set one: jadectl plan "<step 1>" "<step 2>" …`]), ...commentLines(r)]);
+            return EXIT.ok;
+          }
           body = { steps: steps.slice(0, 50).map((x) => x.slice(0, 500)) };
         }
         const r = await api("POST", `/pages/task/${encodeURIComponent(ref)}/plan`, { body });

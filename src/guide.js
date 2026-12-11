@@ -6,9 +6,9 @@ export const AGENT_GUIDE = `## Jade (jadectl)
 
 This repo's tasks live in Jade. Work from them with \`npx jadectl\` (no setup needed: this machine is connected).
 
-- Use \`jadectl next\` to take work (it claims the task and shows its memory and last checkpoint).
+- Use \`jadectl next\` to take work (it claims the task and shows its plan, memory and last checkpoint). \`jadectl plan\` shows the whole plan; tick steps with \`jadectl plan --step N\`.
 - Use \`jadectl progress "<what you're doing>"\` as you go; it keeps your claim alive.
-- Use \`jadectl checkpoint --done "<…>" --next "<…>"\` before stopping, and after each meaningful step.
+- Use \`jadectl checkpoint --done "<…>" --next "<the next concrete step>"\` before stopping, and after each meaningful step. Always say next: Jade can only guess it from the plan.
 - Use \`jadectl ask "<question>"\` when you need the human (\`--wait\` waits for the answer).
 - When it's done: \`jadectl done --note "<PR link, what changed>"\`, then \`jadectl next\`. Stuck: \`jadectl release --note "<why>"\`.
 - When the person asks what you've done or how it's going, run \`jadectl live\` and reply with the link and a 2-line summary from \`jadectl status\`; keep calling \`jadectl progress\` so the page stays live.

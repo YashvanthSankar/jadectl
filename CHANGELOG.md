@@ -3,6 +3,13 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-11
+
+### Changed
+
+- `next`, `claim` and `plan` (with no arguments) print the whole plan, done and remaining, not only the next step. `plan` with no arguments reads it and changes nothing.
+- The agent guide (`jadectl guide`, `AGENTS.md` lines) tells agents to always give a checkpoint `--next`, and to use `jadectl plan` to see the plan.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added
