@@ -321,6 +321,84 @@ describe("the notebook: decide, plan, note, brief", () => {
   });
 });
 
+describe("jadectl brief with no task: the repo-level brief", () => {
+  const projectBrief = { task: null, project: { key: "ORB", name: "Orbit app" }, empty: false, budget: 1500, tokens: 60, text: '<jade-brief project="ORB" budget="1500">\nJade: rules and context for Orbit app (ORB).\n</jade-brief>', items: [], leftOut: [], deliveryId: "d2" };
+  const inRepo = (f, remote = "git@github.com:acme/orbit-app.git") => {
+    f.io.run = async (_cmd, args) => {
+      const a = args.join(" ");
+      if (a === "rev-parse --show-toplevel") return { code: 0, stdout: `${f.home}/orbit-app\n`, stderr: "" };
+      if (a === "remote get-url origin") return { code: 0, stdout: `${remote}\n`, stderr: "" };
+      if (a === "rev-parse --abbrev-ref HEAD") return { code: 0, stdout: "main\n", stderr: "" };
+      return { code: 1, stdout: "", stderr: "" };
+    };
+  };
+
+  it("holding no task (or several), it asks for this repo's project brief by name and folder, never the remote URL", async () => {
+    for (const refs of [[], ["ORB-1", "ORB-2"]]) {
+      const f = world([held(...refs), ["POST /api/v1/brief", () => ({ body: projectBrief })]]);
+      inRepo(f);
+      expect(await run(f, "brief")).toBe(0);
+      const body = f.calls.find((c) => c.path === "/api/v1/brief").body;
+      expect(body).toEqual({ repo: "orbit-app", folder: "orbit-app", files: [], claudeMd: [], client: "claude-code" });
+      expect(JSON.stringify(f.calls.map((c) => c.body ?? null))).not.toContain("github.com");
+      expect(f.stdout()).toBe(`${projectBrief.text}\n`);
+    }
+  });
+
+  it("credentials in the remote URL never leave the machine, and the name is still right", async () => {
+    const f = world([held(), ["POST /api/v1/brief", () => ({ body: projectBrief })]]);
+    inRepo(f, "https://sam:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/acme/orbit-app.git");
+    expect(await run(f, "brief")).toBe(0);
+    expect(f.calls.find((c) => c.path === "/api/v1/brief").body).toMatchObject({ repo: "orbit-app" });
+    expect(JSON.stringify(f.calls)).not.toContain("ghp_");
+  });
+
+  it("--project names the project; an empty project says how to add a first rule; an unlinked repo says how to link it", async () => {
+    const f = world([held(), ["POST /api/v1/brief", (c) => ((c.body).project === "ORB" ? { body: { ...projectBrief, empty: true } } : { status: 404, body: { error: "not_found" } })]]);
+    inRepo(f);
+    expect(await run(f, "brief", "--project", "orb")).toBe(0);
+    expect(f.calls.find((c) => c.path === "/api/v1/brief").body).toMatchObject({ project: "ORB" });
+    expect(f.stdout()).toContain("Nothing in ORB yet. Tell your agents once: add a rule on the project's Memory page in Jade");
+    expect(await run(f, "brief")).toBe(1);
+    expect(f.stderr()).toContain("This repo isn't linked to a Jade project this key can see. Link it with `npx jadectl import --project KEY`");
+    expect(await run(f, "brief", "--json")).toBe(1);
+    expect(JSON.parse(f.stdout().split("\n").filter(Boolean).at(-1))).toMatchObject({ ok: false, error: "no_project" });
+    // A task's brief that isn't found is still the plain error, not the repo message.
+    expect(await run(f, "brief", "--task", "ORB-9")).toBe(1);
+    expect(f.stderr().match(/isn't linked/g)).toHaveLength(1);
+  });
+});
+
+describe("search", () => {
+  it("searches the notebook, prints the quoted answer with numbered sources, and passes --json, --group, --limit", async () => {
+    const res = {
+      q: "why passwords?",
+      results: [
+        { ref: "decision:d1", type: "decision", group: "decision", label: "D3", title: "Password sign-in goes after 30 days", snippet: "Password resets were 41% of tickets", taskRef: "ORB-12", project: { key: "ORB" }, author: { name: "Sam" }, at: "2026-12-02T10:00:00.000Z" },
+        { ref: "comment:c1", type: "comment", group: "comment", label: null, title: "Keep reset emails", snippet: "Keep reset emails", taskRef: "ORB-12", project: { key: "ORB" }, author: { name: "Sam" }, at: "2026-12-03T10:00:00.000Z" },
+      ],
+      counts: { all: 5 },
+      answer: { decision: { label: "D3", statement: "Password sign-in goes after 30 days", taskRef: "ORB-12" }, quote: "Password resets were 41% of tickets.", by: { name: "Sam" }, at: "2026-12-02T10:00:00.000Z", sources: [{ n: 1, ref: "decision:d1" }, { n: 2, ref: "comment:c1" }] },
+    };
+    const f = world([["GET /api/v1/search", () => ({ body: res })]]);
+    expect(await run(f, "search", "why", "passwords?")).toBe(0);
+    expect(f.calls.at(-1).path).toBe("/api/v1/search?q=why+passwords%3F&limit=10");
+    const out = f.stdout();
+    expect(out).toContain("Answer, quoted from D3 on ORB-12 (Sam, 2026-12-02):");
+    expect(out).toContain("Why: “Password resets were 41% of tickets.” [1] [2]");
+    expect(out).toContain("[1] D3 Password sign-in goes after 30 days  (ORB-12 · decision · Sam · 2026-12-02)");
+    expect(out).toContain("[2] Keep reset emails");
+    expect(out).toContain("3 more: add --limit or --group.");
+    expect(await run(f, "search", "passkeys", "--group", "rule", "--limit", "5", "--project", "orb", "--json")).toBe(0);
+    expect(f.calls.at(-1).path).toBe("/api/v1/search?q=passkeys&project=ORB&group=rule&limit=5");
+    expect(JSON.parse(f.stdout().split("\n").filter(Boolean).at(-1))).toMatchObject({ ok: true, counts: { all: 5 } });
+    expect(await run(f, "search")).toBe(1);
+    expect(await run(f, "search", "x", "--group", "nope")).toBe(1);
+    expect(await run(f, "search", "x", "--limit", "99")).toBe(1);
+  });
+});
+
+
 describe("import: the cold start", () => {
   const gitWorld = (routes) => {
     const f = world(routes);

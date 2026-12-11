@@ -1,6 +1,7 @@
 # jadectl
 
-**Connect Claude Code, Codex and Cursor to [Jade](https://jade.yup.fyi) in one command, then let your agents take, report and finish tasks from the shell.**
+**Tell your agents once. One command connects Claude Code, Codex and Cursor to [Jade](https://jade.yup.fyi), so every
+session starts with your team's rules and the plan.**
 
 [![npm version](https://img.shields.io/npm/v/jadectl?color=2f6feb&label=npm)](https://www.npmjs.com/package/jadectl)
 [![npm downloads](https://img.shields.io/npm/dm/jadectl?color=2f6feb)](https://www.npmjs.com/package/jadectl)
@@ -8,8 +9,7 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-2f6feb)](LICENSE)
 [![node](https://img.shields.io/node/v/jadectl?color=2f6feb)](package.json)
 
-Jade is mission control for coding agents: one queue of tasks across your repos, with each agent's progress,
-questions and checkpoints shown live. `jadectl` is its open-source command line. It does two jobs:
+`jadectl` is Jade's open-source command line (MIT). It does two jobs:
 
 1. **`npx jadectl connect`**: one browser approval sets up every agent tool on your machine. No key to copy or paste.
 2. **`jadectl next | progress | checkpoint | ask | done`**: the work loop for agents that live in a terminal.
@@ -76,6 +76,7 @@ flowchart LR
 jadectl connect      Connect Claude Code, Codex and Cursor on this machine (one browser approval)
 jadectl import       Import this repo (README, commits, TODOs, scripts) so the first brief knows the project
 jadectl brief        The session brief: what to know before you start, within a token budget
+jadectl search       Search the notebook: decisions and why, notes, comments, memory, sessions
 jadectl next         Claim the next task (prefers this repo's project)
 jadectl claim        Claim a task by its ref
 jadectl progress     Say what you're doing now (keeps the claim alive)
@@ -110,7 +111,8 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | Command | What it does |
 | --- | --- |
 | `jadectl import [--project KEY] [--dry-run]` | The cold start. Sends facts about this repo so the first brief knows the project: the start of the README, hashes of `CLAUDE.md` / `AGENTS.md` lines (never the lines), the last 50 commit subjects, `TODO` / `FIXME` lines in tracked files, `package.json` scripts and top-level folders. Never reads `.env`, keys or credential files, or follows symlinks; lines that look like secrets are dropped. `--dry-run` prints what would be sent and sends nothing. |
-| `jadectl brief [--task REF \| --project KEY] [--files a,b] [--budget 500..4000]` | Prints the session brief: the task, plan, decisions, memory and rules that matter for the files you are touching, ranked and kept within the token budget (default taken from the server). Without `--files` it uses the files changed on this branch. |
+| `jadectl brief [--task REF \| --project KEY] [--files a,b] [--budget 500..4000]` | Prints the session brief: the task, plan, decisions, memory and rules that matter for the files you are touching, ranked and kept within the token budget (default taken from the server). Without `--files` it uses the files changed on this branch. With no `--task` or `--project`, and no single task held, it prints this repo's brief with no task claimed: the project's rules and gotchas, its decisions, the open tasks and where the last agent stopped. Jade finds the project from the repo's name (never the remote URL): the project a person imported this repo into, else the one whose key or name it is or is a whole word of; when that's ambiguous it says so instead of guessing. |
+| `jadectl search "<words or a question>" [--project KEY] [--group page\|decision\|session\|rule\|comment] [--limit N]` | Searches the notebook (what the brief left out): decisions and their why, page notes, comments, project memory, checkpoints and sessions. For a why question whose best match is a decision, it prints that decision's why word for word, with numbered sources. No AI: the same words give the same results. |
 | `jadectl plan "<step>" "<step>" …` / `--step N [--state done\|doing\|todo\|skipped]` / `--advance` | Sets the task's plan, ticks a step, or moves to the next one. |
 | `jadectl decide "<decision>" [--why "<…>"] [--step N]` | Records a decision, and why, on the task's page. |
 | `jadectl note "<text>" [--section note\|summary\|architecture\|overview\|handoff] [--task REF \| --project KEY]` | Writes to the task's page, or the project's with `--project`. People's replies to your notes come back with the command. |
@@ -193,6 +195,7 @@ that long, the task goes back to the queue.
 
 This repo's tasks live in Jade. Work from them with `npx jadectl` (no setup needed: this machine is connected).
 
+- Start a session with `jadectl brief`: the project's rules, decisions and where the last agent stopped (or your task's brief, if you hold one). Follow the rules.
 - Use `jadectl next` to take work (it claims the task and shows its plan, memory and last checkpoint). `jadectl plan` shows the whole plan; tick steps with `jadectl plan --step N`.
 - Use `jadectl progress "<what you're doing>"` as you go; it keeps your claim alive.
 - Use `jadectl checkpoint --done "<…>" --next "<the next concrete step>"` before stopping, and after each meaningful step. Always say next: Jade can only guess it from the plan.

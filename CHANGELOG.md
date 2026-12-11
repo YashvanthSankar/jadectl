@@ -3,6 +3,22 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-11
+
+### Added
+
+- `jadectl search "<words or a question>"`: searches the notebook (decisions and their why, notes, comments, project memory, sessions). For a why question it prints the decision's why word for word, with numbered sources. Takes `--project`, `--group`, `--limit` and `--json`.
+- `jadectl brief` with no task: when you hold no task (or several), it prints this repo's project brief. Jade finds the project from the repo's name and folder, and `--project KEY` names it. An empty project says how to add a first rule; an unlinked repo says how to link it.
+
+### Fixed
+
+- Credentials in a git remote URL (`https://user:token@host/...`) are stripped before the repo name is worked out, and the remote URL is never sent.
+
+### Changed
+
+- The agent guide (`jadectl guide`, `AGENTS.md` lines) tells agents to start a session with `jadectl brief`.
+- The README opens with "Tell your agents once."
+
 ## [0.1.3] - 2026-12-11
 
 ### Changed

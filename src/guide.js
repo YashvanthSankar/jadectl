@@ -6,6 +6,7 @@ export const AGENT_GUIDE = `## Jade (jadectl)
 
 This repo's tasks live in Jade. Work from them with \`npx jadectl\` (no setup needed: this machine is connected).
 
+- Start a session with \`jadectl brief\`: the project's rules, decisions and where the last agent stopped (or your task's brief, if you hold one). Follow the rules.
 - Use \`jadectl next\` to take work (it claims the task and shows its plan, memory and last checkpoint). \`jadectl plan\` shows the whole plan; tick steps with \`jadectl plan --step N\`.
 - Use \`jadectl progress "<what you're doing>"\` as you go; it keeps your claim alive.
 - Use \`jadectl checkpoint --done "<…>" --next "<the next concrete step>"\` before stopping, and after each meaningful step. Always say next: Jade can only guess it from the plan.

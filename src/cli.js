@@ -48,7 +48,18 @@ export const COMMANDS = [
       return importRepo(flags, io, auth);
     },
   },
-  { name: "brief", summary: "The session brief: what to know before you start (ranked, within a token budget)", usage: "jadectl brief [--task REF | --project KEY] [--files a,b] [--budget 500..4000] [--json]", run: agent("brief") },
+  {
+    name: "brief",
+    summary: "The session brief: the task's, or with no task this repo's project rules and where work stands (ranked, within a token budget)",
+    usage: "jadectl brief [--task REF | --project KEY] [--files a,b] [--budget 500..4000] [--json]",
+    run: agent("brief"),
+  },
+  {
+    name: "search",
+    summary: "Search the notebook: decisions and why, notes, comments, memory, sessions",
+    usage: 'jadectl search "<words or a question>" [--project KEY] [--group page|decision|session|rule|comment] [--limit N] [--json]',
+    run: agent("search"),
+  },
   { name: "plan", summary: "Show the task's whole plan; set it, or tick a step", usage: 'jadectl plan (show it) | plan "<step>" "<step>" … | --step N [--state done|doing|todo|skipped] | --advance [--task REF]', run: agent("plan") },
   { name: "decide", summary: "Record a decision and why on the task", usage: 'jadectl decide "<decision>" [--why "<…>"] [--step N] [--task REF]', run: agent("decide") },
   { name: "note", summary: "Write a note, the summary or an architecture note on the page", usage: 'jadectl note "<text>" [--section note|summary|architecture|overview|handoff] [--task REF | --project KEY]', run: agent("note") },

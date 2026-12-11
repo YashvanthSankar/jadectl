@@ -36,7 +36,8 @@ async function gitInfo(io) {
     const r = await io.run("git", args, { cwd: io.cwd }).catch(() => ({ code: 1, stdout: "" }));
     return r.code === 0 ? r.stdout.trim() : "";
   };
-  const remote = await run("remote", "get-url", "origin");
+  // Credentials in the remote URL (`https://user:token@host/…`) are dropped before the name is taken.
+  const remote = (await run("remote", "get-url", "origin")).replace(/^([a-z][a-z0-9+.-]*:\/\/)?[^/@]*@/i, "$1");
   const top = await run("rev-parse", "--show-toplevel");
   const branch = await run("rev-parse", "--abbrev-ref", "HEAD");
   const fromRemote = remote ? basename(remote.replace(/\.git$/, "").replace(/[:/]+$/, "")).replace(/^.*:/, "") : "";
@@ -347,23 +348,72 @@ export async function agentCommand(name, pos, flags, io) {
       }
       case "brief": {
         const projectFlag = str(flags, "project");
-        const ref = projectFlag && !str(flags, "task") ? null : await currentTask();
+        const taskFlag = str(flags, "task");
+        // --task: that task's brief. --project: the project's. Neither: the task this key holds, if it holds exactly
+        // one; else the repo-level brief (the project this repo belongs to, with no task claimed).
+        let ref = taskFlag ? taskFlag.toUpperCase() : null;
+        if (!ref && !projectFlag) {
+          const mine = ((await api("GET", "/agents/me/tasks")).tasks ?? []).filter((t) => t.status === "in_progress");
+          if (mine.length === 1) ref = mine[0].ref;
+        }
         const budgetFlag = str(flags, "budget");
         if (budgetFlag !== undefined && (!/^\d+$/.test(budgetFlag) || Number(budgetFlag) < 500 || Number(budgetFlag) > 4000)) throw new UsageError("--budget is between 500 and 4000 tokens");
         const top = (await io.run("git", ["rev-parse", "--show-toplevel"], { cwd: io.cwd }).catch(() => ({ code: 1, stdout: "" })));
         const root = top.code === 0 && top.stdout.trim() ? top.stdout.trim() : io.cwd;
         const filesFlag = str(flags, "files");
         const files = filesFlag !== undefined ? filesFlag.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200) : await changedFiles(io, root);
+        // The repo hint is names only (the remote's repo name and the folder), never the remote URL.
+        const g = ref || projectFlag ? null : await gitInfo(io);
+        const hint = g ? { ...(g.repo ? { repo: g.repo.slice(0, 100) } : {}), ...(g.folder ? { folder: g.folder.slice(0, 100) } : {}) } : {};
         const body = {
-          ...(ref ? { task: ref } : { project: projectFlag.toUpperCase() }),
+          ...(ref ? { task: ref } : projectFlag ? { project: projectFlag.toUpperCase() } : hint),
           files,
           claudeMd: repoInstructionHashes(root),
           ...(budgetFlag ? { budget: Number(budgetFlag) } : {}),
           client: auth.tool ?? "other",
         };
-        const r = await api("POST", "/brief", { body });
+        let r;
+        try {
+          r = await api("POST", "/brief", { body });
+        } catch (e) {
+          if (!ref && !projectFlag && e instanceof ApiError && e.status === 404) {
+            return fail("This repo isn't linked to a Jade project this key can see. Link it with `npx jadectl import --project KEY` (run here), or pass --project KEY.", EXIT.error, { error: "no_project" });
+          }
+          throw e;
+        }
         if (json) io.out(`${JSON.stringify({ ok: true, ...r })}\n`);
-        else io.out(`${r.text ?? ""}\n`);
+        else {
+          io.out(`${r.text ?? ""}\n`);
+          if (r.empty) io.out(`${cleanText(`Nothing in ${r.project?.key ?? "this project"} yet. Tell your agents once: add a rule on the project's Memory page in Jade, and every session here starts with it.`)}\n`);
+        }
+        return EXIT.ok;
+      }
+      case "search": {
+        const q = pos.join(" ").trim();
+        if (!q) throw new UsageError('Usage: jadectl search "<words or a question>" [--project KEY] [--group page|decision|session|rule|comment] [--limit N]');
+        const group = str(flags, "group");
+        if (group && !["page", "decision", "session", "rule", "comment"].includes(group)) throw new UsageError("--group is one of page, decision, session, rule, comment");
+        const limit = str(flags, "limit");
+        if (limit !== undefined && (!/^\d{1,2}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50)) throw new UsageError("--limit is between 1 and 50");
+        const projectFlag = str(flags, "project");
+        const qs = new URLSearchParams({ q: q.slice(0, 200), ...(projectFlag ? { project: projectFlag.toUpperCase() } : {}), ...(group ? { group } : {}), limit: limit ?? "10" });
+        const r = await api("GET", `/search?${qs}`);
+        const results = r.results ?? [];
+        const lines = [];
+        if (r.answer) {
+          const a = r.answer;
+          lines.push(`Answer, quoted from ${a.decision.label}${a.decision.taskRef ? ` on ${a.decision.taskRef}` : ""} (${a.by?.name ?? "someone"}, ${String(a.at ?? "").slice(0, 10)}):`, `  ${a.decision.statement}`, `  Why: “${a.quote}” ${a.sources.map((x) => `[${x.n}]`).join(" ")}`, "");
+        }
+        if (!results.length) lines.push(`Nothing in the notebook matches "${q}".`);
+        results.forEach((x, i) => {
+          const n = r.answer?.sources.find((s) => s.ref === x.ref)?.n;
+          lines.push(`${n ? `[${n}]` : " - "} ${x.label ? `${x.label} ` : ""}${x.title}  (${x.taskRef ?? x.project?.key ?? ""} · ${x.group}${x.author ? ` · ${x.author.name}` : ""} · ${String(x.at ?? "").slice(0, 10)})`);
+          if (x.snippet && x.snippet !== x.title) lines.push(`     ${x.snippet}`);
+          void i;
+        });
+        if (results.length && r.counts?.all > results.length) lines.push(`${r.counts.all - results.length} more: add --limit or --group.`);
+        if (json) io.out(`${JSON.stringify({ ok: true, ...r })}\n`);
+        else emit(null, lines);
         return EXIT.ok;
       }
       default:
