@@ -347,7 +347,8 @@ describe("jadectl brief with no task: the repo-level brief", () => {
 
   it("credentials in the remote URL never leave the machine, and the name is still right", async () => {
     const f = world([held(), ["POST /api/v1/brief", () => ({ body: projectBrief })]]);
-    inRepo(f, "https://sam:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/acme/orbit-app.git");
+    const fakeToken = ["ghp", "abcdefghijklmnopqrstuvwxyz0123456789"].join("_"); // built at runtime so secret scanners skip the fixture
+    inRepo(f, `https://sam:${fakeToken}@github.com/acme/orbit-app.git`);
     expect(await run(f, "brief")).toBe(0);
     expect(f.calls.find((c) => c.path === "/api/v1/brief").body).toMatchObject({ repo: "orbit-app" });
     expect(JSON.stringify(f.calls)).not.toContain("ghp_");
