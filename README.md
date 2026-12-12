@@ -1,8 +1,8 @@
 # jadectl
 
-**Hand off the work, not the prompt.** [Jade](https://jade.yup.fyi) is a work queue for Claude Code and Codex: queue
-tasks with checklists and your team's rules; agents take the next task, tick each step and note where they stopped, so
-any agent can carry on. `jadectl` connects your agents to it in one command. (Not the Jade/Pug template engine.)
+**Hand off the work, not the prompt.** [Jade](https://jade.yup.fyi) is the workspace your AI agents work from: a task
+board they take work from, a memory of your team's rules and decisions, and a notebook of what each agent did, for
+Claude Code and Codex. `jadectl` connects your agents to it in one command. (Not the Jade/Pug template engine.)
 
 [![npm version](https://img.shields.io/npm/v/jadectl?color=2f6feb&label=npm)](https://www.npmjs.com/package/jadectl)
 [![npm downloads](https://img.shields.io/npm/dm/jadectl?color=2f6feb)](https://www.npmjs.com/package/jadectl)
