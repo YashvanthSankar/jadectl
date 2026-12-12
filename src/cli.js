@@ -26,7 +26,7 @@ export const COMMANDS = [
   {
     name: "checkpoint",
     summary: "Save where you are, so any agent can resume",
-    usage: 'jadectl checkpoint --done "<…>" --next "<…>" [--files a,b] [--blockers "<…>"] [--task REF]',
+    usage: 'jadectl checkpoint --done "<…>" --next "<…>" [--steps 1,2] [--files a,b] [--blockers "<…>"] [--task REF]',
     run: agent("checkpoint"),
   },
   { name: "ask", summary: "Ask the person a question (exit 2 while waiting)", usage: 'jadectl ask "<question>" [--task REF] [--wait] [--timeout MIN]', run: agent("ask") },

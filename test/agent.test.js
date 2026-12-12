@@ -128,6 +128,71 @@ describe("jadectl next", () => {
   });
 });
 
+describe("jadectl next on a server with POST /agents/me/next (loop v2)", () => {
+  const gitOrbit = (f) => {
+    f.io.run = async (cmd, args) => {
+      if (cmd === "git" && args[0] === "remote") return { code: 0, stdout: "git@github.com:sam/orbit-app.git\n", stderr: "" };
+      if (cmd === "git" && args[1] === "--show-toplevel") return { code: 0, stdout: "/work/orbit-app\n", stderr: "" };
+      if (cmd === "git") return { code: 0, stdout: "feat/x\n", stderr: "" };
+      return { code: 1, stdout: "", stderr: "" };
+    };
+  };
+  const outside = () => ({ body: { claimed: false, notClaimed: "outside_repo", task: task("LUM-2", { title: "Lumen thing" }), repoProject: { key: "ORB" } } });
+
+  it("one call picks and claims on the server, with the repo and folder; no client-side ranking", async () => {
+    const f = world([
+      [
+        "POST /api/v1/agents/me/next",
+        () => ({ body: { claimed: true, source: "unassigned", task: task("ORB-4", { title: "Rate limits" }), runId: "run-9", plan: { text: "Plan · 0 of 2 done\n[ ] 1. Write the limiter ← now\n[ ] 2. Tests" }, memory: { entries: [] }, repoProject: { key: "ORB" } } }),
+      ],
+    ]);
+    gitOrbit(f);
+    expect(await run(f, "next")).toBe(0);
+    expect(f.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /api/v1/agents/me/next"]);
+    expect(f.calls[0].body).toEqual({ client: "Claude Code", repo: "orbit-app", branch: "feat/x", folder: "orbit-app" });
+    const out = f.stdout();
+    expect(out).toContain("ORB-4  Rate limits");
+    expect(out).toContain("[ ] 1. Write the limiter ← now");
+    expect(out).toContain("Claimed ORB-4.");
+  });
+
+  it("--project is sent as the project; a task outside the repo's project is offered, not claimed; nothing → exit 0", async () => {
+    const f = world([
+      ["GET /api/v1/projects", () => ({ body: { projects: [ORB, LUM] } })],
+      ["POST /api/v1/agents/me/next", (c) => (c.body.project === "LUM" ? { body: { claimed: false, task: null, source: null } } : outside())],
+    ]);
+    gitOrbit(f);
+    expect(await run(f, "next", "--project", "lum")).toBe(0);
+    expect(f.stdout()).toContain("Nothing to do in LUM right now.");
+    const g = world([["POST /api/v1/agents/me/next", outside]]);
+    gitOrbit(g);
+    expect(await run(g, "next", "--json")).toBe(0);
+    expect(JSON.parse(g.stdout())).toMatchObject({ ok: true, task: null, offered: { ref: "LUM-2" }, notClaimed: "outside_repo" });
+    const h = world([["POST /api/v1/agents/me/next", outside]]);
+    gitOrbit(h);
+    expect(await run(h, "next")).toBe(0);
+    expect(h.stdout()).toContain("Nothing to do in ORB (this repo's project) right now.");
+    expect(h.stdout()).toContain("run `jadectl claim LUM-2`");
+  });
+
+  it("a refusal names the holder (servers since loop v2) in jadectl's words", async () => {
+    const f = world([
+      held("ORB-1"),
+      ["POST /api/v1/tasks/ORB-1/progress", () => ({ status: 409, body: { error: "conflict", code: "claimed", message: "ORB-1 is claimed by Codex on dev-mac (1h 52m left on its claim). Take another task with next_task, or ask the person to hand ORB-1 to you (Jade → Agents → Hand off)." } })],
+    ]);
+    expect(await run(f, "progress", "hi", "--task", "ORB-1")).toBe(1);
+    expect(f.stderr()).toContain("ORB-1 is claimed by Codex on dev-mac (1h 52m left on its claim). Take another task with `jadectl next`, or ask the person");
+  });
+
+  it("checkpoint --steps ticks plan steps in the same call", async () => {
+    const f = world([held("ORB-1"), ["POST /api/v1/tasks/ORB-1/checkpoint", () => ({ status: 201, body: { checkpoint: { id: "c" }, plan: [] } })]]);
+    expect(await run(f, "checkpoint", "--done", "Limiter written", "--next", "Tests", "--steps", "1, 2")).toBe(0);
+    expect(f.calls.at(-1).body).toEqual({ done: "Limiter written", next: "Tests", steps_done: [1, 2] });
+    expect(f.stdout()).toContain("Checkpoint saved on ORB-1. Ticked steps 1, 2 done.");
+    expect(await run(f, "checkpoint", "--done", "x", "--next", "y", "--steps", "one")).toBe(1);
+  });
+});
+
 describe("the task commands", () => {
   it("claim, progress, checkpoint, done and release send the API's bodies to the one held task", async () => {
     const f = world([
@@ -412,7 +477,7 @@ describe("import: the cold start", () => {
       if (a === "rev-parse --show-toplevel") return { code: 0, stdout: `${f.home}\n`, stderr: "" };
       if (a === "remote get-url origin") return { code: 0, stdout: "git@github.com:sam/orbit-app.git\n", stderr: "" };
       if (a.startsWith("log -n 50")) return { code: 0, stdout: "2026-12-09T10:00:00+01:00\tAdd passkey registration\n2026-12-08T09:00:00Z\tFix: login\tredirect\n", stderr: "" };
-      if (a.startsWith("grep -n -I -E")) return { code: 0, stdout: "apps/api/src/auth.ts:40:  // TODO check the counter\n.env:1:# TODO rotate\nconfig/secrets.yml:2: FIXME\nkeys/server.pem:1:TODO\n", stderr: "" };
+      if (a === "grep -n -I -w -E TODO|FIXME") return { code: 0, stdout: "apps/api/src/auth.ts:40:  // TODO check the counter\n.env:1:# TODO rotate\nconfig/secrets.yml:2: FIXME\nkeys/server.pem:1:TODO\n", stderr: "" };
       if (a === "ls-tree -d --name-only HEAD") return { code: 0, stdout: "apps\npackages\n", stderr: "" };
       return { code: 1, stdout: "", stderr: "" };
     };
@@ -475,7 +540,7 @@ describe("import never sends secrets", () => {
     f.io.run = async (_cmd, args) => {
       const a = args.join(" ");
       if (a === "rev-parse --show-toplevel") return { code: 0, stdout: `${f.home}\n`, stderr: "" };
-      if (a.startsWith("grep -n -I -E")) return { code: 0, stdout: "src/a.ts:1:// TODO move sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123 to the vault\nsrc/b.ts:2:// TODO tidy\n", stderr: "" };
+      if (a === "grep -n -I -w -E TODO|FIXME") return { code: 0, stdout: `src/a.ts:1:// TODO move ${["sk", "ant", "api03"].join("-")}-abcdefghijklmnopqrstuvwxyz0123 to the vault\nsrc/b.ts:2:// TODO tidy\n`, stderr: "" };
       return { code: 1, stdout: "", stderr: "" };
     };
     expect(await run(f, "import", "--project", "ORB")).toBe(0);

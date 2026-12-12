@@ -191,7 +191,7 @@ describe("jadectl connect: the cold-start offer", () => {
     f.io.run = async (_cmd, args) => {
       const a = args.join(" ");
       if (a === "rev-parse --show-toplevel") return { code: 0, stdout: `${f.home}/orbit\n`, stderr: "" };
-      if (a === "grep -n -I -E \\b(TODO|FIXME)\\b") return { code: 0, stdout: ".env:1:TODO\nsrc/a.ts:2:// TODO x\n", stderr: "" };
+      if (a === "grep -n -I -w -E TODO|FIXME") return { code: 0, stdout: ".env:1:TODO\nsrc/a.ts:2:// TODO x\n", stderr: "" };
       return { code: 1, stdout: "", stderr: "" };
     };
     return f;

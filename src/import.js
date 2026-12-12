@@ -54,7 +54,8 @@ export async function gatherRepo(io, root) {
     .filter((p) => p.length >= 2 && p[1].trim())
     .map(([date, ...s]) => ({ date: date.slice(0, 40), subject: s.join("\t").slice(0, 500) }));
   const todos = [];
-  for (const l of (await git("grep", "-n", "-I", "-E", "\\b(TODO|FIXME)\\b")).split("\n")) {
+  // -w, not \b: macOS git's ERE has no \b, so "\b(TODO|FIXME)\b" matched nothing there, silently (DX F4).
+  for (const l of (await git("grep", "-n", "-I", "-w", "-E", "TODO|FIXME")).split("\n")) {
     const m = /^(.+?):(\d+):(.*)$/.exec(l);
     // Never a secret file's line, and never a line that looks like a key or token (checked here, before sending).
     if (!m || SECRET_PATH.test(m[1]) || secretKind(m[3])) continue;

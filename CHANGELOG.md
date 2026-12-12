@@ -3,6 +3,21 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-12
+
+### Added
+
+- `jadectl checkpoint --steps 1,2` ticks those plan steps done in the same call as the checkpoint. A value that is not a list of step numbers is refused.
+
+### Changed
+
+- `jadectl next` asks the server to pick and claim in one call (`POST /api/v1/agents/me/next`, sending the repo, branch and folder). Against an older server (404 or 405) it falls back to picking and claiming on your machine, as before. A task outside this repo's project is offered, not claimed: it prints the `jadectl claim` command.
+- When a task is claimed by someone else, the refusal prints the server's own message (who holds it and for how long), in jadectl's words.
+
+### Fixed
+
+- `jadectl import` finds TODO and FIXME comments on macOS: it uses `git grep -w` instead of `\b`, which BSD grep did not understand.
+
 ## [0.1.5] - 2026-12-12
 
 ### Added

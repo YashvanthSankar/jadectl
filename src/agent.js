@@ -121,16 +121,42 @@ export async function agentCommand(name, pos, flags, io) {
     switch (name) {
       case "next": {
         const projectFlag = str(flags, "project");
-        const projects = (await api("GET", "/projects")).projects ?? [];
         let prefer = null;
+        let projects = null;
         if (projectFlag) {
+          projects = (await api("GET", "/projects")).projects ?? [];
           prefer = projects.find((p) => p.key.toUpperCase() === projectFlag.toUpperCase());
           if (!prefer) return fail(`This key can't see a project ${projectFlag.toUpperCase()}.`, EXIT.error, { error: "not_found" });
-        } else {
-          const g = await gitInfo(io);
-          prefer = matchProject(projects, [g.repo, g.folder]);
         }
+        const g = await gitInfo(io);
         const m = await meta();
+        const done = (claimed) => {
+          emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, plan: claimed.plan ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}. Report with \`jadectl progress\`; tick steps with \`jadectl plan --advance\`; finish with \`jadectl done\`.`]));
+          return EXIT.ok;
+        };
+        // Servers since loop v2 pick and claim in one call (race-safe, ranked on the server, the repo's project
+        // first). Older servers answer 404: then the client-side ranking below.
+        let started = null;
+        try {
+          started = await api("POST", "/agents/me/next", {
+            body: { ...m, ...(g.folder ? { folder: g.folder.slice(0, 200) } : {}), ...(prefer ? { project: prefer.key } : {}) },
+          });
+        } catch (e) {
+          if (!(e instanceof ApiError && (e.status === 404 || e.status === 405))) throw e;
+        }
+        if (started) {
+          if (started.claimed && started.task) return done(started);
+          if (started.task && started.notClaimed === "outside_repo") {
+            const where = started.repoProject ? `${started.repoProject.key} (this repo's project)` : "this repo's project";
+            emit({ ok: true, task: null, offered: started.task, notClaimed: "outside_repo" }, [`Nothing to do in ${where} right now.`, `The next open task is ${started.task.ref} (${started.task.title}) in another project. If you can work on it here, run \`jadectl claim ${started.task.ref}\`.`]);
+            return EXIT.ok;
+          }
+          emit({ ok: true, task: null, ...(prefer ? { project: prefer.key } : {}) }, [prefer ? `Nothing to do in ${prefer.key} right now.` : "Nothing to do right now."]);
+          return EXIT.ok;
+        }
+        // Older servers: rank here (this repo's project first) and claim one by one.
+        projects ??= (await api("GET", "/projects")).projects ?? [];
+        if (!prefer) prefer = matchProject(projects, [g.repo, g.folder]);
         const tryClaim = async (ref) => {
           try {
             return await api("POST", `/tasks/${encodeURIComponent(ref)}/claim`, { body: m });
@@ -163,8 +189,7 @@ export async function agentCommand(name, pos, flags, io) {
           emit({ ok: true, task: null }, ["Nothing to do right now."]);
           return EXIT.ok;
         }
-        emit({ ok: true, task: claimed.task, runId: claimed.runId ?? null, checkpoint: claimed.checkpoint ?? null, plan: claimed.plan ?? null, memory: claimed.memory ?? null }, show(claimed, ["", `Claimed ${claimed.task.ref}. Report with \`jadectl progress\`; finish with \`jadectl done\`.`]));
-        return EXIT.ok;
+        return done(claimed);
       }
       case "claim": {
         const ref = pos[0];
@@ -184,13 +209,17 @@ export async function agentCommand(name, pos, flags, io) {
       case "checkpoint": {
         const done = str(flags, "done");
         const next = str(flags, "next");
-        if (!done || !next) throw new UsageError('Usage: jadectl checkpoint --done "<…>" --next "<…>" [--files a,b] [--blockers "<…>"] [--task REF]');
+        if (!done || !next) throw new UsageError('Usage: jadectl checkpoint --done "<…>" --next "<…>" [--steps 1,2] [--files a,b] [--blockers "<…>"] [--task REF]');
         const files = str(flags, "files");
         const blockers = str(flags, "blockers");
+        // --steps 1,2: tick those plan steps done in the same call (servers since loop v2).
+        const stepsFlag = str(flags, "steps");
+        const steps = stepsFlag ? stepsFlag.split(",").map((x) => x.trim()).filter(Boolean) : [];
+        if (steps.some((x) => !/^\d{1,3}$/.test(x) || Number(x) < 1)) throw new UsageError("--steps is a list of step numbers, such as --steps 1,2");
         const ref = await currentTask();
-        const body = { done, next, ...(files ? { files: files.split(",").map((f) => f.trim()).filter(Boolean) } : {}), ...(blockers ? { blockers } : {}) };
+        const body = { done, next, ...(files ? { files: files.split(",").map((f) => f.trim()).filter(Boolean) } : {}), ...(blockers ? { blockers } : {}), ...(steps.length ? { steps_done: steps.map(Number) } : {}) };
         const r = await api("POST", `/tasks/${encodeURIComponent(ref)}/checkpoint`, { body });
-        emit({ ok: true, task: ref, checkpoint: r.checkpoint ?? null }, [`Checkpoint saved on ${ref}.`]);
+        emit({ ok: true, task: ref, checkpoint: r.checkpoint ?? null, ...(r.plan ? { plan: r.plan } : {}) }, [`Checkpoint saved on ${ref}.${steps.length ? ` Ticked ${steps.length === 1 ? `step ${steps[0]}` : `steps ${steps.join(", ")}`} done.` : ""}`]);
         return EXIT.ok;
       }
       case "ask": {

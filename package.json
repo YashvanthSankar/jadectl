@@ -1,6 +1,6 @@
 {
   "name": "jadectl",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Connect your coding agents (Claude Code, Codex, Cursor) to Jade in one command, and let them take, report and finish tasks.",
   "license": "MIT",
   "author": "Yashvanth S",

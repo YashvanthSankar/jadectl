@@ -71,6 +71,8 @@ export function explain(e, server) {
   if (e.status === 409) {
     const c = e.body?.code;
     if (c === "paused") return e.body?.message ?? "paused: a person paused this run. Stop work on it.";
+    // Servers since loop v2 name the holder and the time left on its claim.
+    if (c === "claimed" && typeof e.body?.message === "string") return redact(e.body.message.replace(/\bnext_task\b/g, "`jadectl next`"));
     const words = {
       claimed: "Another agent holds this task. Run `jadectl next` for another.",
       assigned_to_person: "A person is assigned to this task. Leave it alone.",

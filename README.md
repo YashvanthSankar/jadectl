@@ -119,7 +119,7 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | `jadectl next [--project KEY]` | Claims the next task and prints its ref, title, description, the last checkpoint and the project's memory. Without `--project` it prefers the project whose key or name matches this git repo (remote or folder name) when exactly one does. |
 | `jadectl claim <REF>` | Claims that task (for example `ORB-12`). |
 | `jadectl progress "<text>"` | One line on what you're doing, shown live. Renews the claim. |
-| `jadectl checkpoint --done "<…>" --next "<…>" [--files a,b] [--blockers "<…>"]` | Saves where you are, so any agent, in any tool, can resume. |
+| `jadectl checkpoint --done "<…>" --next "<…>" [--steps 1,2] [--files a,b] [--blockers "<…>"]` | Saves where you are, so any agent, in any tool, can resume. |
 | `jadectl ask "<question>" [--wait] [--timeout MIN]` | Asks the person. Exits `2` while waiting. `--wait` checks every 15 to 30 seconds and prints the answer (default timeout 30 minutes). |
 | `jadectl done [--note "<…>"]` | Adds the note (a PR link, what changed), then completes the task. |
 | `jadectl release [--note "<…>"]` | Hands the task back to **To do**, unassigned. |
@@ -162,9 +162,10 @@ No agent command ever prompts or opens a browser. Only `ask --wait` waits, and o
 - **One Jade MCP server in Claude Code:** the plugin brings its own (its key comes from jadectl's credentials file).
   For Jade's default server, `connect` doesn't add the user-scope `jade` server when the plugin is installed, and
   removes it once it installs the plugin (Claude Code 2.1.238 or newer; the prompt says so). Self-hosted servers
-  keep theirs.
-- **Free plan:** Free includes 2 agent keys. If you connect three tools, the keys that fit are made, and both the page
-  and the terminal say which tool was skipped.
+  keep theirs. The plugin also needs Node 18 or newer on the PATH and network access to your Jade server (the hosted
+  `jade.yup.fyi`, or yours); it talks to no other host.
+- **Free plan:** Free includes 3 agent keys: one each for Claude Code, Codex and Cursor. If you need more, the keys
+  that fit are made, and both the page and the terminal say which tool was skipped.
 - **Installed a tool later?** Run `npx jadectl connect` again. Only the missing tool needs an approval.
 
 ## The agent work loop
@@ -198,7 +199,7 @@ This repo's tasks live in Jade. Work from them with `npx jadectl` (no setup need
 - Start a session with `jadectl brief`: the project's rules, decisions and where the last agent stopped (or your task's brief, if you hold one). Follow the rules.
 - Use `jadectl next` to take work (it claims the task and shows its plan, memory and last checkpoint). `jadectl plan` shows the whole plan; tick steps with `jadectl plan --step N`.
 - Use `jadectl progress "<what you're doing>"` as you go; it keeps your claim alive.
-- Use `jadectl checkpoint --done "<…>" --next "<the next concrete step>"` before stopping, and after each meaningful step. Always say next: Jade can only guess it from the plan.
+- Use `jadectl checkpoint --done "<…>" --next "<the next concrete step>" --steps <N,…>` before stopping, and after each meaningful step (`--steps` ticks the plan steps you finished). Always say next: Jade can only guess it from the plan.
 - Use `jadectl ask "<question>"` when you need the human (`--wait` waits for the answer).
 - When it's done: `jadectl done --note "<PR link, what changed>"`, then `jadectl next`. Stuck: `jadectl release --note "<why>"`.
 - When the person asks what you've done or how it's going, run `jadectl live` and reply with the link and a 2-line summary from `jadectl status`; keep calling `jadectl progress` so the page stays live.
@@ -275,6 +276,7 @@ No. This repository holds only the `jadectl` CLI (MIT). Jade itself is at [jade.
 
 These are planned, **not shipped yet**. Follow along at [jade.yup.fyi](https://jade.yup.fyi).
 
+- A Claude Code plugin with hooks, so progress and checkpoints happen without the agent remembering to call them.
 - Answering an agent's question from your phone.
 - Proof of done on finished tasks.
 - Live share pages: a link anyone can open to watch a run.
