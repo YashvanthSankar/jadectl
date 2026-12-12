@@ -1,7 +1,8 @@
 # jadectl
 
-**Tell your agents once. One command connects Claude Code, Codex and Cursor to [Jade](https://jade.yup.fyi), so every
-session starts with your team's rules and the plan.**
+**Hand off the work, not the prompt.** [Jade](https://jade.yup.fyi) is a work queue for Claude Code and Codex: queue
+tasks with checklists and your team's rules; agents take the next task, tick each step and note where they stopped, so
+any agent can carry on. `jadectl` connects your agents to it in one command. (Not the Jade/Pug template engine.)
 
 [![npm version](https://img.shields.io/npm/v/jadectl?color=2f6feb&label=npm)](https://www.npmjs.com/package/jadectl)
 [![npm downloads](https://img.shields.io/npm/dm/jadectl?color=2f6feb)](https://www.npmjs.com/package/jadectl)
@@ -68,7 +69,7 @@ flowchart LR
   sams-mbp"). Each appears on Jade's **Agents** page, where you can narrow, edit or revoke it.
 - **Two ways in.** Tools that speak MCP get Jade as an MCP server (`<server>/mcp`). Agents that prefer the shell use
   the `jadectl` agent commands, which call the same REST API.
-- **Live.** Every claim, progress line, question and checkpoint shows up in Jade's mission control as it happens.
+- **Live.** Every claim, progress line, question and checkpoint shows up in Jade's live view as it happens.
 
 ## Commands
 
