@@ -11,9 +11,16 @@ export class ApiError extends Error {
   }
 }
 
-/** The server address as given, without a trailing slash; http(s) only. */
+/**
+ * The server address as given, without a trailing slash; http(s) only. Only URL-safe characters, and no query or
+ * fragment: the address ends up in commands jadectl prints for a person to paste (the plugin's mcp_url), so it can
+ * never carry shell syntax. The one exception is the brackets of http://[::1].
+ */
 export function normalizeServer(s) {
   const v = String(s ?? "").trim().replace(/\/+$/, "");
+  if (!/^[A-Za-z0-9.:/_~%-]+$/.test(v.replace(/^(https?:\/\/)\[::1\]/, "$1localhost"))) {
+    throw new Error(`"${v.replace(/[^\x20-\x7e]/g, "?")}" isn't a server address: use only letters, digits and . : / _ ~ % - (no query or #). Like https://jade.yup.fyi`);
+  }
   let u;
   try {
     u = new URL(v);
@@ -22,6 +29,7 @@ export function normalizeServer(s) {
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("The server address must start with https://");
   if (u.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) throw new Error("Use https:// for a server that isn't on this machine.");
+  if (u.search || u.hash || u.username || u.password) throw new Error("The server address can't have a query, a # part or a user name.");
   return v;
 }
 

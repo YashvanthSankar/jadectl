@@ -1,5 +1,15 @@
 import { chmodSync, copyFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, isAbsolute } from "node:path";
+
+/**
+ * A folder from an environment variable (XDG_CONFIG_HOME, PI_CODING_AGENT_DIR), trimmed; undefined unless it is an
+ * absolute path, so a relative value never points a config or key file at the current folder.
+ * @param {string | undefined} v
+ */
+export const absDir = (v) => {
+  const d = (v ?? "").trim();
+  return d && isAbsolute(d) ? d : undefined;
+};
 
 /**
  * Writes a file atomically (a temp file in the same folder, then rename), readable by its owner only. A symlink is

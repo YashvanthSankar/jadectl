@@ -65,7 +65,7 @@ describe("connect writes Codex's global instructions", () => {
     const text = readFileSync(p, "utf8");
     expect(text.startsWith("# Mine\n- Be brief.\n\n")).toBe(true);
     expect(text).toContain(instructionBlock("codex"));
-    expect(statSync(p).mode & 0o777).toBe(0o644);
+    if (process.platform !== "win32") expect(statSync(p).mode & 0o777).toBe(0o644);
     expect(text).not.toContain(KEY.slice(10));
     expect(f.stdout()).toContain("added Jade's start-of-session lines to ~/.codex/AGENTS.md");
     // Again (already connected): no second block, nothing said.

@@ -6,7 +6,7 @@ import { AGENT_GUIDE_HINT } from "./guide.js";
 import { ensureCodexInstructions } from "./instructions.js";
 import { insideAgent, offerPlugin } from "./plugin.js";
 import { cleanText, safeOpenUrl } from "./safety.js";
-import { TOOLS, TOOL_NAME, configureTool, detectTools } from "./tools.js";
+import { TOOLS, TOOL_NAME, configureTool, detectTools, mcpUrl } from "./tools.js";
 
 export const DEFAULT_SERVER = "https://jade.yup.fyi";
 
@@ -38,15 +38,15 @@ export async function connect(flags, io) {
   const say = (s) => !json && io.out(`${cleanText(s)}\n`);
   let tools = pickTools(flags, io);
   // Claude Code gets the offer of the Jade plugin at the end (also on Windows, where only its commands are printed).
-  const offer = tools.includes("claude-code") ? () => offerPlugin(flags, io, say, { defaultServer: server === DEFAULT_SERVER }) : async () => null;
+  const offer = tools.includes("claude-code") ? () => offerPlugin(flags, io, say, { defaultServer: server === DEFAULT_SERVER, mcp: mcpUrl(server) }) : async () => null;
   if (io.platform === "win32" && tools.includes("claude-code")) {
     // Claude Code's CLI is a .cmd on Windows, which only runs through cmd.exe: not safe with a key in its arguments.
-    // Left out before any key is made (Free has 2).
+    // Left out before any key is made.
     io.err("Claude Code on Windows isn't set up by jadectl yet: add Jade there from the Agents page (New key). Connecting the other tools.\n");
     tools = tools.filter((t) => t !== "claude-code");
   }
   if (!tools.length) {
-    io.err("No agent tools found on this machine (Claude Code, Codex or Cursor). Pick them with --tools claude-code,codex,cursor\n");
+    io.err(`No agent tools found on this machine (Claude Code, Codex, Cursor, OpenCode or Pi). Pick them with --tools ${TOOLS.join(",")}\n`);
     return 1;
   }
 

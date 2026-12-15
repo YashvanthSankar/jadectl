@@ -49,3 +49,6 @@ export function openCommand(platform, url) {
   if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
   return ["xdg-open", [url]];
 }
+
+/** One line: every run of whitespace and line break (NEL too) becomes one space. Same as the server's oneLine. */
+export const oneLine = (s) => String(s ?? "").replace(/[\s\u0085]+/g, " ").trim();

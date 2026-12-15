@@ -1,8 +1,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { absDir } from "./files.js";
 
 /**
- * The start-of-session instruction for agents that don't get Jade's brief from a hook (Codex, Cursor). Connected by MCP
+ * The start-of-session instruction for agents that don't get Jade's brief from a hook (Codex, Cursor, OpenCode, Pi). Connected by MCP
  * alone, Codex never called Jade in the 2026-12-12 benchmark (0 of 7 runs followed a rule saved in Jade); with one
  * line telling it to call `get_brief` first, it followed the rules in 6 of 6. jadectl writes these lines between
  * markers, so running it again replaces them and never touches anything else in the file.
@@ -10,7 +11,10 @@ import { dirname, join } from "node:path";
 export const START = "<!-- jade:start -->";
 export const END = "<!-- jade:end -->";
 
-/** @param {"codex" | "cursor"} [client] left out for a repo's AGENTS.md, which several tools read */
+/**
+ * @param {"codex" | "cursor"} [client] left out for a repo's AGENTS.md, which several tools read, and for OpenCode and
+ *   Pi (get_brief's `client` accepts only claude-code, codex, cursor or other; the MCP handshake names them anyway)
+ */
 export const instructionBlock = (client) =>
   [
     START,
@@ -90,19 +94,77 @@ export function codexInstructionsPath(io) {
 /** ~/… for paths under the home folder, for messages. */
 export const tilde = (io, p) => (p.startsWith(`${io.home}/`) ? `~/${p.slice(io.home.length + 1)}` : p);
 
-/**
- * Adds the block to Codex's global instructions. Returns a short message for connect's output. Never throws.
- * @param {import("./io.js").Io} io
- */
-export function ensureCodexInstructions(io) {
-  const path = codexInstructionsPath(io);
+/** Adds or refreshes the block in `path`. Returns { ok, changed, path, message } for connect's output. Never throws. */
+function ensureInstructions(io, path, block) {
   try {
-    const r = ensureBlock(path, instructionBlock("codex"));
+    const r = ensureBlock(path, block);
     return { ok: true, changed: r !== "unchanged", path, message: `${r === "unchanged" ? "Jade's start-of-session lines already in" : r === "updated" ? "updated Jade's start-of-session lines in" : "added Jade's start-of-session lines to"} ${tilde(io, path)}` };
   } catch (e) {
     return { ok: false, changed: false, path, message: `${tilde(io, path)}: ${e?.message ?? "not written"}` };
   }
 }
+
+/**
+ * Adds the block to Codex's global instructions. Returns a short message for connect's output. Never throws.
+ * @param {import("./io.js").Io} io
+ */
+export const ensureCodexInstructions = (io) => ensureInstructions(io, codexInstructionsPath(io), instructionBlock("codex"));
+
+/**
+ * OpenCode's global config folder: $XDG_CONFIG_HOME/opencode, else ~/.config/opencode (on every platform), as
+ * `opencode debug paths` shows it. https://opencode.ai/docs/config
+ */
+export const opencodeHome = (io) => join(absDir(io.env.XDG_CONFIG_HOME) ?? join(io.home, ".config"), "opencode");
+
+/**
+ * Where Jade's start-of-session lines go for OpenCode: its global rules file, ~/.config/opencode/AGENTS.md
+ * (https://opencode.ai/docs/rules). OpenCode 2.0 doesn't load the config's `instructions` list from the global
+ * config (tried with 2.0.24), so the lines go in AGENTS.md, as for Codex. While that file doesn't exist, OpenCode's
+ * docs say it reads ~/.claude/CLAUDE.md in its place (unless OPENCODE_DISABLE_CLAUDE_CODE(_PROMPT) is set): making
+ * AGENTS.md then would hide those lines, so `skip` says why it is left alone.
+ * @returns {{ path: string, skip?: string }}
+ */
+export function opencodeInstructionsPath(io) {
+  const path = join(opencodeHome(io), "AGENTS.md");
+  if (existsSync(path)) return { path };
+  const fallback = io.env.OPENCODE_DISABLE_CLAUDE_CODE_PROMPT !== "1" && io.env.OPENCODE_DISABLE_CLAUDE_CODE !== "1";
+  if (fallback && existsSync(join(io.home, ".claude", "CLAUDE.md"))) {
+    return { path, skip: `left ${tilde(io, path)} uncreated: without it OpenCode reads ~/.claude/CLAUDE.md, which a new file would hide. To have OpenCode read Jade's brief first, add the lines from https://jade.yup.fyi/docs/agents#connect-opencode to one of them` };
+  }
+  return { path };
+}
+
+/** Adds the block to OpenCode's global AGENTS.md (or says why not). Never throws. */
+export function ensureOpencodeInstructions(io) {
+  const { path, skip } = opencodeInstructionsPath(io);
+  if (skip) return { ok: true, changed: false, path, message: skip };
+  return ensureInstructions(io, path, instructionBlock());
+}
+
+/**
+ * Pi's agent folder: $PI_CODING_AGENT_DIR (a leading ~ is the home folder) when that is an absolute path, else
+ * ~/.pi/agent.
+ * https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md
+ */
+export function piHome(io) {
+  const d = (io.env.PI_CODING_AGENT_DIR ?? "").trim();
+  const expanded = d === "~" ? io.home : d.startsWith("~/") ? join(io.home, d.slice(2)) : d;
+  return absDir(expanded) ?? join(io.home, ".pi", "agent");
+}
+
+/**
+ * The global instructions file Pi reads in its agent folder: per folder it takes the first of AGENTS.override.md,
+ * AGENTS.md, AGENTS.MD, CLAUDE.md, CLAUDE.MD that exists, so the block goes into that one (a new AGENTS.md would hide
+ * a CLAUDE.md there); AGENTS.md when there is none.
+ */
+export function piInstructionsPath(io) {
+  const dir = piHome(io);
+  for (const n of ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]) if (existsSync(join(dir, n))) return join(dir, n);
+  return join(dir, "AGENTS.md");
+}
+
+/** Adds the block to Pi's global instructions. Never throws. */
+export const ensurePiInstructions = (io) => ensureInstructions(io, piInstructionsPath(io), instructionBlock());
 
 /** A new .cursor/rules/jade.mdc: always applied, so every Cursor chat in the repo sees it. */
 export const cursorRuleFile = () => `---\ndescription: Read the project's Jade brief at the start of every session\nalwaysApply: true\n---\n\n${instructionBlock("cursor")}\n`;

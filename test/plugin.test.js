@@ -97,10 +97,10 @@ describe("connect offers the Jade plugin for Claude Code", () => {
     expect(insideAgent({})).toBe(null);
   });
 
-  it("does nothing when the plugin is already installed", async () => {
+  it("does nothing when the plugin is already installed (it only reads the plugin's mcp_url)", async () => {
     const f = connected({ isTTY: true }, { "plugin list --json": { code: 0, stdout: JSON.stringify([{ id: PLUGIN_ID, scope: "user" }]), stderr: "" } });
     expect(await main(["connect", "--tools", "claude-code", "--plugin"], f.io)).toBe(0);
-    expect(plugin(f)).toEqual(["plugin list --json"]);
+    expect(plugin(f)).toEqual(["plugin list --json", `plugin configure ${PLUGIN_ID} --json`]);
   });
 
   it("--json reports what happened", async () => {
@@ -109,11 +109,11 @@ describe("connect offers the Jade plugin for Claude Code", () => {
     expect(JSON.parse(j.stdout())).toMatchObject({ ok: true, alreadyConnected: true, plugin: { status: "installed", removedMcp: true } });
   });
 
-  it("a self-hosted server keeps its own MCP server (the plugin's points at jade.yup.fyi unless JADE_SERVER is set)", async () => {
+  it("a self-hosted server: the install sets the plugin's mcp_url to that server's /mcp, then replaces the separate MCP server", async () => {
     const f = connected({}, {}, "https://jade.example.com");
     expect(await main(["connect", "--tools", "claude-code", "--plugin"], f.io)).toBe(0);
-    expect(plugin(f)).toContain(INSTALL);
-    expect(plugin(f).some((a) => a.startsWith("mcp remove"))).toBe(false);
+    expect(plugin(f)).toContain(`${INSTALL} --config mcp_url=https://jade.example.com/mcp`);
+    expect(plugin(f)).toContain("mcp remove jade --scope user");
   });
 
   it("a failed install doesn't fail connect, and says how to do it by hand (no key in the output)", async () => {

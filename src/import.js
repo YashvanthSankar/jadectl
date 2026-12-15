@@ -6,6 +6,7 @@ import { repoInstructionHashes } from "./brief.js";
 import { cleanText } from "./safety.js";
 import { secretKind } from "./secrets.js";
 import { ensureBlock, repoInstructionTargets } from "./instructions.js";
+import { importIssues } from "./issues.js";
 import { insideAgent } from "./plugin.js";
 import { detectTools } from "./tools.js";
 
@@ -100,6 +101,8 @@ const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
  * @param {{ key: string, server: string }} auth
  */
 export async function importRepo(flags, io, auth) {
+  // `--issues`: GitHub issues → tasks (issues.js). The repo import below is unchanged.
+  if (flags.issues === true) return importIssues(flags, io, auth);
   const json = flags.json === true;
   const say = (l) => {
     if (!json) io.out(`${cleanText(l)}\n`);

@@ -43,7 +43,7 @@ You need Node 18 or newer and a Jade account ([jade.yup.fyi](https://jade.yup.fy
 npx jadectl connect
 ```
 
-1. jadectl finds Claude Code, Codex and Cursor on this machine.
+1. jadectl finds Claude Code, Codex, Cursor, OpenCode and Pi on this machine.
 2. It shows a code such as `BCDF-GHJK` and opens Jade in your browser.
 3. Check the code matches, pick the projects (default: all projects, read and write) and press **Approve**.
 4. Restart your agent tools. In any repo, tell your agent: *"take the next Jade task"*.
@@ -75,8 +75,9 @@ flowchart LR
 ## Commands
 
 ```text
-jadectl connect      Connect Claude Code, Codex and Cursor on this machine (one browser approval)
-jadectl import       Import this repo (README, commits, TODOs, scripts) so the first brief knows the project
+jadectl connect      Connect Claude Code, Codex, Cursor, OpenCode and Pi on this machine (one browser approval)
+jadectl import       Import this repo (README, commits, TODOs, scripts) so the first brief knows the project;
+                     --issues: its open GitHub issues as tasks, one way
 jadectl brief        The session brief: what to know before you start, within a token budget
 jadectl search       Search the notebook: decisions and why, notes, comments, memory, sessions
 jadectl next         Claim the next task (prefers this repo's project)
@@ -100,7 +101,7 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | Option | What it does |
 | --- | --- |
 | `--server <url>` | Your Jade server. Default `https://jade.yup.fyi`. |
-| `--tools claude-code,codex,cursor` | Which tools to connect. Default: the ones installed here. |
+| `--tools claude-code,codex,cursor,opencode,pi` | Which tools to connect. Default: the ones installed here. |
 | `--yes` | Replace an existing `jade` server in Claude Code without asking. (It does not install the plugin.) |
 | `--no-browser` | Print the link instead of opening it. |
 | `--import` | In a git repo, import it after connecting (as `jadectl import`) without asking. |
@@ -114,6 +115,7 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | Command | What it does |
 | --- | --- |
 | `jadectl import [--project KEY] [--dry-run] [--yes] [--no-repo-rules]` | The cold start. Sends facts about this repo so the first brief knows the project: the start of the README, hashes of `CLAUDE.md` / `AGENTS.md` lines (never the lines), the last 50 commit subjects, `TODO` / `FIXME` lines in tracked files, `package.json` scripts and top-level folders. Never reads `.env`, keys or credential files, or follows symlinks; lines that look like secrets are dropped. `--dry-run` prints what would be sent and sends nothing. |
+| `jadectl import --issues [--repo owner/name] [--label NAME] [--limit N] [--project KEY] [--dry-run]` | GitHub Issues become tasks, one way: it reads the repo's newest open issues (50 by default, `--limit` up to 200) with your own `gh` login, and Jade never changes anything on GitHub. Only issues by the repo's owner, members and collaborators come in; `--label NAME` takes only issues with that label, from anyone. Issues by people outside the repo arrive in the backlog, marked untrusted, so no agent takes one until you move it to To do. Pull requests are left out, and an issue whose text looks like a key or token is never sent. Run it again any time: it adds new issues and never duplicates a task or overwrites your edits; a closed issue adds a note to its open task. Needs the [GitHub CLI](https://cli.github.com). |
 | `jadectl brief [--task REF \| --project KEY] [--files a,b] [--budget 500..4000]` | Prints the session brief: the task, plan, decisions, memory and rules that matter for the files you are touching, ranked and kept within the token budget (default taken from the server). Without `--files` it uses the files changed on this branch. With no `--task` or `--project`, and no single task held, it prints this repo's brief with no task claimed: the project's rules and gotchas, its decisions, the open tasks and where the last agent stopped. Jade finds the project from the repo's name (never the remote URL): the project a person imported this repo into, else the one whose key or name it is or is a whole word of; when that's ambiguous it says so instead of guessing. |
 | `jadectl search "<words or a question>" [--project KEY] [--group page\|decision\|session\|rule\|comment] [--limit N]` | Searches the notebook (what the brief left out): decisions and their why, page notes, comments, project memory, checkpoints and sessions. For a why question whose best match is a decision, it prints that decision's why word for word, with numbered sources. No AI: the same words give the same results. |
 | `jadectl plan "<step>" "<step>" …` / `--step N [--state done\|doing\|todo\|skipped]` / `--advance` | Sets the task's plan, ticks a step, or moves to the next one. |
@@ -131,7 +133,7 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | `jadectl live [--open]` | Prints the link where the person watches you work. `--open` opens it. |
 
 Every agent command takes `--json` (exactly one JSON object on stdout), `--task <REF>` (default: the one task this key
-holds) and `--as claude-code|codex|cursor`. `JADE_KEY` and `JADE_SERVER` override the saved key and server.
+holds) and `--as claude-code|codex|cursor|opencode|pi`. `JADE_KEY` and `JADE_SERVER` override the saved key and server.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -148,6 +150,8 @@ No agent command ever prompts or opens a browser. Only `ask --wait` waits, and o
 | **Claude Code** | Runs `claude mcp add --transport http jade <server>/mcp --header "Authorization: Bearer …" --scope user`, so Jade is available in all your projects. If a `jade` server already exists it asks first (`--yes` replaces it). It never uses project scope, which would write the key into the repo's `.mcp.json`. |
 | **Codex** | Adds or replaces `[mcp_servers.jade]` in `~/.codex/config.toml` (or `$CODEX_HOME`). Every other line is kept, and a backup is saved next to the file first. It also adds a short block between `<!-- jade:start -->` and `<!-- jade:end -->` to Codex's global `~/.codex/AGENTS.md` (or `AGENTS.override.md` if you have one), telling Codex to call Jade's `get_brief` at the start of every session. Without it Codex has Jade's tools but doesn't call them. Running `connect` again replaces the block; the rest of the file is kept. |
 | **Cursor** | Adds or replaces `mcpServers.jade` in `~/.cursor/mcp.json`. Other servers are kept, and a backup is saved next to the file first. A file that isn't valid JSON is left alone. Cursor has no global rules file, so `jadectl import` offers (per repo, `[y/N]`, `--yes` skips the question) to write `.cursor/rules/jade.mdc` (`alwaysApply: true`) with the same start-of-session lines, and to add them to the repo's `AGENTS.md` if it has one. |
+| **OpenCode** | Adds or replaces the `jade` remote server (`"type": "remote"`, `"oauth": false`) in OpenCode's global config, `~/.config/opencode/opencode.json` or `opencode.jsonc` (`$XDG_CONFIG_HOME/opencode`). OpenCode 2 gets it under `mcp.servers`, 1.x under `mcp`. The file is edited in place: comments and everything else are kept, and a backup is saved first; a file that isn't valid JSONC is left alone. The key isn't in that file: it goes in `~/.config/jadectl/opencode.key` (`0600`), and the header reads it with `Bearer {file:…}`. The start-of-session lines go in OpenCode's global `~/.config/opencode/AGENTS.md`, between the same markers as Codex's. If that file doesn't exist and `~/.claude/CLAUDE.md` does, OpenCode reads that one in its place, so jadectl leaves both alone and says how to add the lines. Found by `opencode` on the PATH, `~/.opencode` or its config folder. |
+| **Pi** | Adds or replaces `mcpServers.jade` in `~/.pi/agent/mcp.json` (`$PI_CODING_AGENT_DIR`), with `"exposure": "direct"` so the model sees Jade's tools. The key is in that file, `0600`, where Pi's docs keep credentials. The start-of-session lines go in Pi's global `AGENTS.md` there, or the `AGENTS.override.md` or `CLAUDE.md` Pi already reads. Found by its agent folder. Untested with Pi itself: written from Pi's docs (built-in MCP needs Pi 0.99+). |
 
 - **Windows:** Claude Code isn't set up by `connect` yet. Its CLI is a `.cmd` file, which only runs through `cmd.exe`,
   and passing a key through a shell isn't safe. jadectl skips it *before* any key is made and connects the other tools.
@@ -158,18 +162,20 @@ No agent command ever prompts or opens a browser. Only `ask --wait` waits, and o
   asking, `--no-plugin` skips the offer, and `--yes` never installs it. It runs
   `claude plugin marketplace add YashvanthSankar/jade-plugin`, checks that the `jade` marketplace really is that repo,
   then runs `claude plugin install jade@jade --scope user`. It says nothing when `claude` isn't installed or the
-  plugin already is, and only prints the two commands inside Claude Code, Codex or Cursor, on Windows, or without a
-  terminal to ask in.
+  plugin already is, and only prints the two commands inside Claude Code, Codex, Cursor, OpenCode or Pi, on Windows,
+  or without a terminal to ask in. With `--server`, the install sets the plugin's `mcp_url` option to that server's
+  `/mcp` (`--config mcp_url=…`); a plugin already installed for another server is pointed there
+  (`claude plugin configure`, the value on stdin) with the same yes, or the command is printed.
 - **Importing the repo:** in a git repo, `connect` offers `jadectl import` first (before the plugin offer). Like the plugin
   it asks `[y/N]` (No unless you type y); `--import` runs it without asking, `--no-import` skips the offer, and `--yes`
   never imports. Without a terminal, with `--json`, or inside an agent tool it only prints `npx jadectl import`.
 - **One Jade MCP server in Claude Code:** the plugin brings its own (its key comes from jadectl's credentials file).
-  For Jade's default server, `connect` doesn't add the user-scope `jade` server when the plugin is installed, and
-  removes it once it installs the plugin (Claude Code 2.1.238 or newer; the prompt says so). Self-hosted servers
-  keep theirs. The plugin also needs Node 18 or newer on the PATH and network access to your Jade server (the hosted
+  When the plugin's `mcp_url` is this server's, `connect` doesn't add the user-scope `jade` server, and it removes
+  that server once the plugin serves this server (Claude Code 2.1.238 or newer; the prompt says so). The plugin also needs Node 18 or newer on the PATH and network access to your Jade server (the hosted
   `jade.yup.fyi`, or yours); it talks to no other host.
-- **Free plan:** Free includes 3 agent keys: one each for Claude Code, Codex and Cursor. If you need more, the keys
-  that fit are made, and both the page and the terminal say which tool was skipped.
+- **Free plan:** Free includes 3 agent keys. When this machine has more tools than keys left, the approval page asks
+  which tools get one (the first ones are ticked), and the terminal lists the rest as skipped. `--tools` picks them
+  up front.
 - **Installed a tool later?** Run `npx jadectl connect` again. Only the missing tool needs an approval.
 
 ## The agent work loop
@@ -259,7 +265,7 @@ This repo's tasks live in Jade. Work from them with `npx jadectl` (no setup need
   than your browser's, Jade warns you and asks you to type the code instead.
 - **Keys are never printed.** Not in the terminal, not in the browser, not in errors (anything that looks like a key is
   redacted). They go straight into the tools' configs and `~/.config/jadectl/credentials.json`.
-- **Owner-only files.** The credentials file and the Codex and Cursor configs are written atomically with mode `0600`
+- **Owner-only files.** The credentials file, OpenCode's key file and the Codex, Cursor, OpenCode and Pi configs are written atomically with mode `0600`
   (on macOS and Linux). Existing configs are backed up first, also owner-only. Symlinked dotfiles stay symlinks.
 - **Same-origin URL opening.** jadectl only opens `http(s)` links on the exact origin of the server you chose; anything
   else is printed, never opened. Links are opened without a shell (`open`, `xdg-open`, or `rundll32` on Windows),
@@ -267,6 +273,8 @@ This repo's tasks live in Jade. Work from them with `npx jadectl` (no setup need
 - **Terminal-safe output.** Text from the server has control characters and escape sequences stripped before it is
   printed, so it can't rewrite your screen or hide a line.
 - **HTTPS only.** Plain `http://` is refused unless the server is on this machine (`localhost`).
+- **Plain server addresses.** `--server` takes only letters, digits and `. : / _ ~ % -`, with no query, `#` part or
+  user name, so an address can't carry shell syntax into a command jadectl prints.
 - **Scoped keys.** Each key reaches only the projects chosen at approval, never more than the person who approved it,
   and can be edited or revoked on Jade's **Agents** page. A revoked key gets `401`, and `connect` replaces it.
 - **No dependencies.** jadectl has zero runtime dependencies. The whole CLI is the `bin/` and `src/` folders here.
@@ -288,7 +296,8 @@ command) picks another. Keys are stored per server, so one machine can be connec
 
 **Does jadectl edit my repo?**
 Only if you say yes. `connect` changes your user-level tool configs (Claude Code at user scope, `~/.codex/config.toml`
-and `~/.codex/AGENTS.md`, `~/.cursor/mcp.json`) and its own credentials file. `jadectl import` asks before it writes
+and `~/.codex/AGENTS.md`, `~/.cursor/mcp.json`, OpenCode's `opencode.json` and `AGENTS.md`, Pi's `mcp.json` and
+`AGENTS.md`) and its own credentials and key files. `jadectl import` asks before it writes
 `.cursor/rules/jade.mdc` (and the same lines in an `AGENTS.md` the repo already has). `agent-guide` prints the lines for
 `CLAUDE.md` or `AGENTS.md`; you paste them.
 
@@ -302,7 +311,8 @@ give exit codes and `--json` for scripts.
 
 **Which key do the agent commands use?**
 `JADE_KEY` if set. Otherwise the key `connect` saved for the tool the command runs under, detected from the environment:
-Claude Code (`CLAUDECODE=1`), Codex (`CODEX_*`) or Cursor (`CURSOR_*`). `--as` picks one yourself.
+Claude Code (`CLAUDECODE=1`), OpenCode (`OPENCODE=1`), Pi (`PI_CODING_AGENT=true`), Codex (`CODEX_*`) or Cursor
+(`CURSOR_*`). `--as` picks one yourself.
 
 **Can I use it in CI or a script?**
 Yes. Set `JADE_KEY` (a key made on Jade's Agents page) and use `--json`. Exit code `2` means a person is needed.

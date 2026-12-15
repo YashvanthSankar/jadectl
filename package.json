@@ -1,7 +1,7 @@
 {
   "name": "jadectl",
-  "version": "0.1.7",
-  "description": "Connect your coding agents (Claude Code, Codex, Cursor) to Jade in one command, and let them take, report and finish tasks.",
+  "version": "0.1.8",
+  "description": "Connect your coding agents (Claude Code, Codex, Cursor, OpenCode, Pi) to Jade in one command, and let them take, report and finish tasks.",
   "license": "MIT",
   "author": "Yashvanth S",
   "type": "module",
@@ -33,6 +33,8 @@
     "claude-code",
     "codex",
     "cursor",
+    "opencode",
+    "pi-coding-agent",
     "ai-agents",
     "coding-agents",
     "agent-orchestration",

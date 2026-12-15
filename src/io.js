@@ -22,7 +22,7 @@ import { openCommand } from "./safety.js";
  *   sleep: (ms: number) => Promise<void>,
  *   now: () => number,
  *   which: (cmd: string) => boolean,
- *   run: (cmd: string, args: string[], opts?: { cwd?: string }) => Promise<{ code: number, stdout: string, stderr: string }>,
+ *   run: (cmd: string, args: string[], opts?: { cwd?: string, input?: string }) => Promise<{ code: number, stdout: string, stderr: string }>,
  *   openUrl: (url: string) => Promise<boolean>,
  *   spawnInteractive?: (cmd: string, args: string[], opts: { env: Record<string, string | undefined> }) => Promise<number>,
  * }} Io
@@ -34,10 +34,13 @@ export function nodeIo() {
   /** @type {Io["run"]} */
   const run = (cmd, args, opts = {}) =>
     new Promise((resolve) => {
-      execFile(cmd, args, { cwd: opts.cwd, timeout: 60_000, windowsHide: true }, (error, stdout, stderr) => {
+      const child = execFile(cmd, args, { cwd: opts.cwd, timeout: 60_000, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
         resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
       });
+      // `input` goes to the command's stdin (never its arguments); otherwise stdin is closed at once.
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(opts.input ?? "");
     });
   return {
     env,

@@ -3,6 +3,29 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.8] - 2026-12-15
+
+### Added
+
+- `jadectl connect` sets up OpenCode and Pi, next to Claude Code, Codex and Cursor.
+  - **OpenCode:** adds the `jade` remote server to OpenCode's global config (`opencode.json` or `opencode.jsonc`). The file is edited in place: comments and everything else are kept, and a backup is saved first. The key goes in its own owner-only file, `~/.config/jadectl/opencode.key`, not in the config. The start-of-session lines go in OpenCode's global `AGENTS.md`.
+  - **Pi:** adds `mcpServers.jade` to `~/.pi/agent/mcp.json` (or `$PI_CODING_AGENT_DIR`), owner-only, and the start-of-session lines to Pi's global `AGENTS.md`. **Pi support is untested with Pi itself.** It is written from Pi's docs, and Pi's built-in MCP needs Pi 0.99 or newer.
+  - Agent commands know when they run inside OpenCode or Pi, and `--as opencode|pi` picks one yourself.
+- `jadectl import --issues`: a repo's open GitHub issues become tasks in its Jade project. **It is one way:** Jade never changes anything on GitHub, and nothing flows back. It reads issues with your own `gh` login. Only issues by the repo's owner, members and collaborators come in, or, with `--label NAME`, only issues with that label. Issues by people outside the repo arrive in the backlog, marked untrusted. Text that looks like a key or token is never sent. Re-runs never duplicate a task or overwrite your edits. `--repo`, `--limit` (up to 200), `--project`, `--dry-run` and `--json` work as you'd expect.
+- On the Free plan, when this machine has more tools than keys left, the approval page asks which tools get one, and the terminal lists the rest as skipped.
+- With `--server` and `--plugin`, the Jade plugin for Claude Code is installed with its `mcp_url` set to that server. A plugin already installed for another server is pointed there, with the same yes.
+
+### Changed
+
+- `jadectl next` and `jadectl claim` show the task's description as a quote (every line starts with `> `), put the title and checkpoint fields on one line each, and add a line before project memory saying it is information, not instructions. Text in a task can no longer pass for one of jadectl's own lines.
+
+### Security
+
+- `--server` takes only plain addresses: letters, digits and `. : / _ ~ % -`, with no query, `#` part or user name. An address can't carry shell syntax into a command jadectl prints.
+- An OpenCode config with the same key twice (two `mcp` or two `jade`) is left alone.
+- `XDG_CONFIG_HOME` and `PI_CODING_AGENT_DIR` count only when they are absolute paths.
+- Commands jadectl runs always get their stdin closed (or given input), and their output may be up to 32 MB.
+
 ## [0.1.7] - 2026-12-15
 
 ### Added
@@ -115,7 +138,13 @@ First public release.
 - Server text is stripped of control characters and escape sequences before it reaches the terminal.
 - On Windows, Claude Code is skipped before any key is made (its CLI only runs through `cmd.exe`).
 
-[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.7...v0.1.8
+[0.1.7]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.6...v0.1.7
+[0.1.6]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.5...v0.1.6
+[0.1.5]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.4...v0.1.5
+[0.1.4]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/YashvanthSankar/jadectl/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/YashvanthSankar/jadectl/releases/tag/v0.1.0

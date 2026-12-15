@@ -48,6 +48,7 @@ export function expect(actual, label) {
       toBeNull: () => check(actual === null, `expected ${show(actual)} to be null`),
       toBeTruthy: () => check(Boolean(actual), `expected ${show(actual)} to be truthy`),
       toBeLessThan: (n) => check(/** @type {number} */ (actual) < n, `expected ${show(actual)} to be less than ${n}`),
+      toBeGreaterThan: (n) => check(/** @type {number} */ (actual) > n, `expected ${show(actual)} to be greater than ${n}`),
       toHaveLength: (n) => check(isObj(actual) || typeof actual === "string" ? /** @type {any} */ (actual).length === n : false, `expected ${show(actual)} to have length ${n}`),
       toContain: (item) => {
         const pass = typeof actual === "string" ? actual.includes(String(item)) : Array.isArray(actual) ? actual.includes(item) : false;

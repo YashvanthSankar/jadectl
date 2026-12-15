@@ -17,8 +17,8 @@ const agent = (name) => (pos, flags, io) => agentCommand(name, pos, flags, io);
 export const COMMANDS = [
   {
     name: "connect",
-    summary: "Connect Claude Code, Codex and Cursor on this machine (one browser approval)",
-    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor] [--yes] [--no-browser] [--plugin | --no-plugin] [--import | --no-import] [--json]",
+    summary: "Connect Claude Code, Codex, Cursor, OpenCode and Pi on this machine (one browser approval)",
+    usage: "jadectl connect [--server URL] [--tools claude-code,codex,cursor,opencode,pi] [--yes] [--no-browser] [--plugin | --no-plugin] [--import | --no-import] [--json]",
     run: (_pos, flags, io) => connect(flags, io),
   },
   { name: "next", summary: "Claim the next task (prefers this repo's project)", usage: "jadectl next [--project KEY]", run: agent("next") },
@@ -44,8 +44,18 @@ export const COMMANDS = [
   { name: "live", summary: "The link where the person watches you work", usage: "jadectl live [--task REF] [--open]", run: agent("live") },
   {
     name: "import",
-    summary: "Import this repo (README, commits, TODOs, scripts) so the first brief knows the project",
-    usage: "jadectl import [--project KEY] [--dry-run] [--yes] [--no-repo-rules] [--json]",
+    summary: "Import this repo (README, commits, TODOs, scripts) so the first brief knows the project; --issues: its GitHub issues as tasks",
+    usage: "jadectl import [--project KEY] [--dry-run] [--yes] [--no-repo-rules] [--json]\n       jadectl import --issues [--repo owner/name] [--label NAME] [--limit N] [--project KEY] [--dry-run] [--json]",
+    help: [
+      "--issues: open GitHub issues become tasks in the project, one way (Jade never changes anything on GitHub).",
+      "It reads them with your own `gh` login; the GitHub token never leaves gh. Defaults to this folder's repo and the",
+      "newest 50 open issues (--limit, up to 200). Only issues by the repo's owner, members and collaborators are",
+      "imported; --label NAME imports only issues with that label, from anyone (pick a label people add by hand, not one",
+      "an issue template adds). Issues by people outside the repo arrive in the backlog, marked untrusted, and are never",
+      "rewritten by a re-run. Pull requests are left out, text that looks like a key or token is skipped, and each task",
+      "starts with who wrote the issue. Run it again any time: it adds new issues and updates a task only if the issue",
+      "changed and nobody changed the task in Jade. --dry-run lists what it would import and sends nothing.",
+    ].join("\n"),
     run: async (_pos, flags, io) => {
       if (flags["dry-run"] === true) return importRepo(flags, io, { key: "", server: "" });
       const auth = resolveAuth(flags, io);
@@ -92,7 +102,7 @@ export function helpText() {
     "Commands:",
     ...COMMANDS.map((c) => `  ${c.name.padEnd(w)}  ${c.summary}`),
     "",
-    "Options for every agent command: --json (machine-readable), --task REF, --as claude-code|codex|cursor, --server URL.",
+    "Options for every agent command: --json (machine-readable), --task REF, --as claude-code|codex|cursor|opencode|pi, --server URL.",
     "Agent commands use JADE_KEY if set, else the key `jadectl connect` saved. Exit codes: 0 ok, 1 error, 2 a person is needed.",
     "",
     "Start here: npx jadectl connect",
