@@ -27,6 +27,7 @@ Claude Code and Codex. `jadectl` connects your agents to it in one command. (Not
 - [Commands](#commands)
 - [Per-tool notes](#per-tool-notes)
 - [The agent work loop](#the-agent-work-loop)
+- [Hand off to another tool](#hand-off-to-another-tool)
 - [For agents: paste this into CLAUDE.md or AGENTS.md](#for-agents-paste-this-into-claudemd-or-agentsmd)
 - [Security model](#security-model)
 - [Your own Jade server](#your-own-jade-server)
@@ -88,6 +89,7 @@ jadectl checkpoint   Save where you are, so any agent can resume
 jadectl ask          Ask the person a question (exit 2 while waiting)
 jadectl done         Complete the task
 jadectl release      Hand the task back
+jadectl handoff      Move a task to Codex, Claude Code or Cursor; prints the one command to run
 jadectl status       Your claimed tasks, leases, and what waits on the person
 jadectl live         The link where the person watches you work
 jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.md
@@ -124,6 +126,7 @@ jadectl agent-guide  Print the lines to paste into a repo's CLAUDE.md or AGENTS.
 | `jadectl ask "<question>" [--wait] [--timeout MIN]` | Asks the person. Exits `2` while waiting. `--wait` checks every 15 to 30 seconds and prints the answer (default timeout 30 minutes). |
 | `jadectl done [--note "<…>"]` | Adds the note (a PR link, what changed), then completes the task. |
 | `jadectl release [--note "<…>"]` | Hands the task back to **To do**, unassigned. |
+| `jadectl handoff [REF] --to codex\|claude\|cursor [--done "<…>"] [--next "<…>"] [--run]` | Moves the task to another tool on this machine, for when this one hits its usage limit. Runs from a plain shell, with no model. See [Hand off to another tool](#hand-off-to-another-tool). |
 | `jadectl status` | Tasks you hold, the lease left on each, your last progress line, and any question or pause waiting on the person. |
 | `jadectl live [--open]` | Prints the link where the person watches you work. `--open` opens it. |
 
@@ -188,6 +191,43 @@ jadectl next  →  work  →  jadectl progress / jadectl checkpoint  →  jadect
 A claim lasts the workspace's lease (2 hours by default). Every call about the task renews it; if an agent goes quiet
 that long, the task goes back to the queue.
 
+## Hand off to another tool
+
+Claude Code hit its usage limit in the middle of a task? From any terminal on the same machine:
+
+```bash
+npx jadectl handoff --to codex --done "Wrote the failing test" --next "Fix the handler in auth/callback.ts"
+```
+
+```text
+Checkpoint saved on ORB-12.
+Released ORB-12 from Claude Code with a note, so Codex can claim it with its own key.
+Until Codex claims it, ORB-12 is in To do and another agent could take it.
+
+Next, run:
+  codex "Continue Jade task ORB-12. Claim it with the Jade claim_task tool (or run: jadectl claim ORB-12), read its last checkpoint and plan, then carry on from its Next step without redoing what is Done."
+```
+
+1. **The task.** Give its ref (`jadectl handoff ORB-12 --to codex`), or leave it out and jadectl uses the one task a
+   key on this machine holds. If no key holds one, or several do, it says so and asks for the ref.
+2. **The checkpoint.** With `--done` or `--next` it saves a checkpoint first. Without them, the agent's last
+   checkpoint is what the next tool reads (the Jade plugin saves one when a Claude Code session stops or compacts).
+3. **The claim.** An agent key can't hand a task straight to another key: only a person can, from the live view's
+   **Hand off**. So jadectl releases this machine's claim with a note, and the other tool claims the task with its own
+   key. Until it does, the task is in **To do**, where another agent could take it. Handing off to the same tool (a
+   fresh Claude Code session) keeps the claim.
+4. **The command.** It prints the one command that starts the other tool on the task: `codex "…"`, `claude "…"` or
+   `cursor-agent "…"`. `--run` starts it in this terminal (macOS and Linux), as an argument list with no shell.
+
+What it never does: put a key or token in the prompt, the printed command or the command line (other programs on the
+machine can read a command line). The other tool uses the key `jadectl connect` gave it, and `--run` starts it without
+`JADE_KEY` in its environment. If that tool isn't connected on this machine, jadectl keeps the claim, prints
+`npx jadectl connect`, and exits `2`. `--json` prints one object with the command as an argument array.
+
+What it doesn't do: carry the session's chat. The other tool knows what the checkpoint, plan, notes and project memory
+say, and no more. In our tests that saved re-explaining the task; it didn't make the next session more likely to
+succeed.
+
 ## For agents: paste this into CLAUDE.md or AGENTS.md
 
 `jadectl agent-guide` prints exactly this. It holds no key, so it is safe to commit.
@@ -203,6 +243,7 @@ This repo's tasks live in Jade. Work from them with `npx jadectl` (no setup need
 - Use `jadectl checkpoint --done "<…>" --next "<the next concrete step>" --steps <N,…>` before stopping, and after each meaningful step (`--steps` ticks the plan steps you finished). Always say next: Jade can only guess it from the plan.
 - Use `jadectl ask "<question>"` when you need the human (`--wait` waits for the answer).
 - When it's done: `jadectl done --note "<PR link, what changed>"`, then `jadectl next`. Stuck: `jadectl release --note "<why>"`.
+- Out of usage, or moving to another tool: a person runs `jadectl handoff --to codex` (or claude, cursor) from a shell; it saves a checkpoint, frees the task and prints the command that continues it.
 - When the person asks what you've done or how it's going, run `jadectl live` and reply with the link and a 2-line summary from `jadectl status`; keep calling `jadectl progress` so the page stays live.
 - If a command says `paused`, stop work on that task. Exit code 2 means a person is needed.
 - Never write keys, tokens or passwords into Jade.

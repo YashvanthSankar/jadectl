@@ -24,6 +24,7 @@ import { openCommand } from "./safety.js";
  *   which: (cmd: string) => boolean,
  *   run: (cmd: string, args: string[], opts?: { cwd?: string }) => Promise<{ code: number, stdout: string, stderr: string }>,
  *   openUrl: (url: string) => Promise<boolean>,
+ *   spawnInteractive?: (cmd: string, args: string[], opts: { env: Record<string, string | undefined> }) => Promise<number>,
  * }} Io
  */
 
@@ -75,5 +76,12 @@ export function nodeIo() {
         return false;
       }
     },
+    // `jadectl handoff --run`: the other tool takes over this terminal. Never through a shell; the exit code is its.
+    spawnInteractive: (cmd, args, opts) =>
+      new Promise((resolve) => {
+        const child = spawn(cmd, args, { stdio: "inherit", shell: false, env: opts.env });
+        child.on("error", () => resolve(1));
+        child.on("exit", (code, signal) => resolve(typeof code === "number" ? code : signal ? 1 : 0));
+      }),
   };
 }

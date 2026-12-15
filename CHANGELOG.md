@@ -3,6 +3,18 @@
 All notable changes to jadectl are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-15
+
+### Added
+
+- `jadectl handoff --to codex|claude|cursor`: when one tool runs out of usage in the middle of a task, run this from any terminal on the same machine. It saves a checkpoint if you give `--done` or `--next`, frees this machine's claim with a note, and prints the one command that starts the other tool on the task. `--run` starts that tool in this terminal (macOS and Linux) without a shell. No key or token is ever put in the prompt or the command, and `--run` leaves `JADE_KEY` out of the other tool's environment. If the other tool isn't connected yet, it keeps the claim, prints `npx jadectl connect`, and exits `2`. `--json` prints one object.
+- The agent guide (`jadectl agent-guide`) has a line about handing off.
+
+### Changed
+
+- When there is nothing to do, `jadectl next` now says where to add a task: "Nothing to do right now. Add a task at <link>, or ask the person what to work on." The link is the one the server sends, and only a clean http(s) link is shown; anything else (another scheme, spaces, newlines or other control characters) falls back to this server's `/tasks` page. `--json` gains `addTaskUrl`.
+- `jadectl connect` ends with the "Next" line. The 12-line block to paste into CLAUDE.md is gone: every connected tool reaches Jade through its MCP server. Only when no tool could be set up does it print one line pointing at `npx jadectl agent-guide`. `--json` output is unchanged.
+
 ## [0.1.6] - 2026-12-12
 
 ### Added

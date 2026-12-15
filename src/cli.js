@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { UsageError, parseArgs } from "./args.js";
 import { agentCommand, resolveAuth, NO_KEY } from "./agent.js";
 import { importRepo } from "./import.js";
+import { HANDOFF_HELP, HANDOFF_USAGE, handoff } from "./handoff.js";
 import { connect } from "./connect.js";
 import { AGENT_GUIDE } from "./guide.js";
 import { redact } from "./tools.js";
@@ -32,6 +33,13 @@ export const COMMANDS = [
   { name: "ask", summary: "Ask the person a question (exit 2 while waiting)", usage: 'jadectl ask "<question>" [--task REF] [--wait] [--timeout MIN]', run: agent("ask") },
   { name: "done", summary: "Complete the task", usage: 'jadectl done [--note "<…>"] [--task REF]', run: agent("done") },
   { name: "release", summary: "Hand the task back", usage: 'jadectl release [--note "<…>"] [--task REF]', run: agent("release") },
+  {
+    name: "handoff",
+    summary: "Move a task to Codex, Claude Code or Cursor (for when this tool hits its limit); prints the one command to run",
+    usage: HANDOFF_USAGE,
+    help: HANDOFF_HELP,
+    run: (pos, flags, io) => handoff(pos, flags, io),
+  },
   { name: "status", summary: "Your claimed tasks, leases, and what waits on the person", usage: "jadectl status", run: agent("status") },
   { name: "live", summary: "The link where the person watches you work", usage: "jadectl live [--task REF] [--open]", run: agent("live") },
   {
@@ -126,7 +134,7 @@ export async function main(argv, io) {
     return 1;
   }
   if (flags.help) {
-    io.out(`${cmd.summary}.\n\nUsage: ${cmd.usage}\n`);
+    io.out(`${cmd.summary}.\n\nUsage: ${cmd.usage}\n${cmd.help ? `\n${cmd.help}\n` : ""}`);
     return 0;
   }
   try {

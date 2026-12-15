@@ -53,6 +53,27 @@ export function matchProject(projects, names) {
   return hits.length === 1 ? hits[0] : null;
 }
 
+/**
+ * Where the person adds tasks, for the "nothing to do" line: the address the server sent (`addTaskUrl`, servers since
+ * the starter task), else this server's /tasks page. Only an http(s) address is ever shown.
+ */
+export function addTaskLink(reply, server) {
+  const sent = typeof reply?.addTaskUrl === "string" ? reply.addTaskUrl.trim() : "";
+  try {
+    // No spaces or control characters at all (the URL parser drops newlines, so check the text itself), and print
+    // the parsed address, never the raw string (security review 15 Dec).
+    if (/[\s\x00-\x1f\x7f]/.test(sent)) throw new Error("bad address");
+    const u = new URL(sent);
+    if ((u.protocol === "https:" || u.protocol === "http:") && sent.length <= 300) return u.href;
+  } catch {
+    // not an address: use this server's
+  }
+  return `${server}/tasks`;
+}
+
+/** The one line for an empty queue: nothing here, and what to do next. */
+const nothingLine = (where, url) => `Nothing to do${where ? ` in ${where}` : ""} right now. Add a task at ${url}, or ask the person what to work on.`;
+
 /** People's comments a reply carried (already quoted by the server: data, not instructions). */
 const commentLines = (r) => (r?.commentsText ? ["", ...String(r.commentsText).split("\n")] : []);
 
@@ -151,7 +172,8 @@ export async function agentCommand(name, pos, flags, io) {
             emit({ ok: true, task: null, offered: started.task, notClaimed: "outside_repo" }, [`Nothing to do in ${where} right now.`, `The next open task is ${started.task.ref} (${started.task.title}) in another project. If you can work on it here, run \`jadectl claim ${started.task.ref}\`.`]);
             return EXIT.ok;
           }
-          emit({ ok: true, task: null, ...(prefer ? { project: prefer.key } : {}) }, [prefer ? `Nothing to do in ${prefer.key} right now.` : "Nothing to do right now."]);
+          const url = addTaskLink(started, server);
+          emit({ ok: true, task: null, ...(prefer ? { project: prefer.key } : {}), addTaskUrl: url }, [nothingLine(prefer?.key, url)]);
           return EXIT.ok;
         }
         // Older servers: rank here (this repo's project first) and claim one by one.
@@ -176,17 +198,21 @@ export async function agentCommand(name, pos, flags, io) {
             for (const t of open.slice(0, 5)) if (!claimed) claimed = await tryClaim(t.ref);
           }
           if (!claimed && projectFlag) {
-            emit({ ok: true, task: null, project: prefer.key }, [`Nothing to do in ${prefer.key} right now.`]);
+            const url = addTaskLink(null, server);
+            emit({ ok: true, task: null, project: prefer.key, addTaskUrl: url }, [nothingLine(prefer.key, url)]);
             return EXIT.ok;
           }
         }
+        let lastNext = null;
         for (let i = 0; !claimed && i < 3; i++) {
           const n = await api("GET", "/agents/me/next", { query: { includeUnassigned: "true" } });
+          lastNext = n;
           if (!n?.task) break;
           claimed = await tryClaim(n.task.ref);
         }
         if (!claimed) {
-          emit({ ok: true, task: null }, ["Nothing to do right now."]);
+          const url = addTaskLink(lastNext, server);
+          emit({ ok: true, task: null, addTaskUrl: url }, [nothingLine(null, url)]);
           return EXIT.ok;
         }
         return done(claimed);

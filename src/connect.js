@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { ApiError, call, explain, normalizeServer } from "./api.js";
 import { str } from "./args.js";
 import { forgetKey, loadCredentials, saveKeys } from "./credentials.js";
-import { AGENT_GUIDE } from "./guide.js";
+import { AGENT_GUIDE_HINT } from "./guide.js";
 import { ensureCodexInstructions } from "./instructions.js";
 import { insideAgent, offerPlugin } from "./plugin.js";
 import { cleanText, safeOpenUrl } from "./safety.js";
@@ -162,11 +162,9 @@ export async function connect(flags, io) {
   } else {
     say("");
     say(`  Workspace: ${result.workspace ?? "?"}. Restart your agent tools so they load the new server.`);
+    // Every connected tool reaches Jade through MCP; only when none was set up does the shell-only route matter.
+    if (!lines.some((l) => l.ok)) say(`  ${AGENT_GUIDE_HINT}`);
     say('  Next: in a repo, say "take the next Jade task".');
-    say("");
-    say("  For agents that use the command line, paste this into the repo's CLAUDE.md or AGENTS.md:");
-    say("");
-    for (const l of AGENT_GUIDE.split("\n")) say(`    ${l}`);
     say("");
   }
   return lines.every((l) => l.ok) ? 0 : 1;

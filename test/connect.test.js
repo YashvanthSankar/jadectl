@@ -122,7 +122,12 @@ describe("jadectl connect", () => {
     expect(printed).toContain("BCDF-GHJK");
     expect(printed).toContain("Codex connected");
     expect(printed).toContain("Cursor connected");
-    expect(printed).toContain("jadectl next");
+    // The ending is short: the Next line is last, with no paste-in block (every tool got the MCP server).
+    const lastLines = f.stdout().trimEnd().split("\n");
+    expect(lastLines.at(-1)).toBe('  Next: in a repo, say "take the next Jade task".');
+    expect(printed).not.toContain("CLAUDE.md");
+    expect(printed).not.toContain("agent-guide");
+    expect(printed).not.toContain("## Jade (jadectl)");
     expect(printed).not.toContain(KEY_A.slice(10));
     expect(printed).not.toContain(KEY_B.slice(10));
   });
@@ -157,6 +162,28 @@ describe("jadectl connect", () => {
     expect(off.stderr()).toContain("Can't reach https://jade.example.com");
     const bad = fakeIo([]);
     expect(await main(["connect", "--server", "http://jade.example.com", "--tools", "codex"], bad.io)).toBe(1);
+  });
+
+  it("points at `jadectl agent-guide` in one line, before Next, only when no tool got the MCP server", async () => {
+    const f = fakeIo(deviceRoutes({ keys: [{ tool: "claude-code", key: KEY_A, name: "Claude Code on sams-mbp" }] }), {
+      which: (c) => c === "claude",
+      run: async (cmd, args) => ({ code: cmd === "claude" && args[0] === "mcp" && args[1] === "add" ? 1 : 0, stdout: "", stderr: "boom" }),
+    });
+    expect(await main(["connect", "--server", "https://jade.example.com", "--tools", "claude-code", "--no-browser", "--no-plugin"], f.io)).toBe(1);
+    const out = f.stdout().trimEnd().split("\n");
+    expect(out.at(-1)).toBe('  Next: in a repo, say "take the next Jade task".');
+    expect(out.at(-2)).toBe("  Agents that only use the shell: `npx jadectl agent-guide`");
+    expect(f.stdout().match(/agent-guide/g)).toHaveLength(1);
+    expect(f.stdout()).not.toContain("## Jade (jadectl)");
+  });
+
+  it("--json keeps its shape: one JSON object with ok, server, workspace, connected and skipped", async () => {
+    const f = fakeIo(deviceRoutes({ keys: [{ tool: "cursor", key: KEY_B, name: "Cursor on sams-mbp" }] }));
+    expect(await main(["connect", "--server", "https://jade.example.com", "--tools", "cursor", "--no-browser", "--json"], f.io)).toBe(0);
+    const out = JSON.parse(f.stdout());
+    expect(Object.keys(out).sort()).toEqual(["connected", "ok", "server", "skipped", "workspace"]);
+    expect(out).toMatchObject({ ok: true, server: "https://jade.example.com", workspace: "Orbit", skipped: [] });
+    expect(f.stdout()).not.toContain(KEY_B.slice(10));
   });
 
   it("Claude Code goes through `claude mcp add` at user scope, replacing an existing server only with --yes", async () => {
