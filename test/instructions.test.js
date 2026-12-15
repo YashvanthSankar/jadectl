@@ -67,7 +67,8 @@ describe("connect writes Codex's global instructions", () => {
     expect(text).toContain(instructionBlock("codex"));
     if (process.platform !== "win32") expect(statSync(p).mode & 0o777).toBe(0o644);
     expect(text).not.toContain(KEY.slice(10));
-    expect(f.stdout()).toContain("added Jade's start-of-session lines to ~/.codex/AGENTS.md");
+    // The home folder is shown as ~ only with / paths; Windows shows the whole path.
+    expect(f.stdout()).toContain(`added Jade's start-of-session lines to ${process.platform === "win32" ? p : "~/.codex/AGENTS.md"}`);
     // Again (already connected): no second block, nothing said.
     expect(await main(["connect", "--server", SERVER, "--tools", "codex"], f.io)).toBe(0);
     expect(readFileSync(p, "utf8")).toBe(text);

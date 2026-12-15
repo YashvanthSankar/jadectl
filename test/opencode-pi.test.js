@@ -137,7 +137,8 @@ describe("jadectl connect with OpenCode and Pi", () => {
     expect(cfg).toContain("// mine");
     expect(cfg).not.toContain(KEY_A);
     const keyFile = join(f.home, ".config", "jadectl", "opencode.key");
-    expect(cfg).toContain(`"Authorization": ${JSON.stringify(`Bearer {file:${keyFile}}`)}`);
+    // OpenCode's {file:…} gets forward slashes, on Windows too.
+    expect(cfg).toContain(`"Authorization": "Bearer {file:${keyFile.replace(/\\/g, "/")}}"`);
     expect(cfg).toContain('"oauth": false');
     expect(parseJsonc(cfg).props.find((p) => p.key === "mcp").value.props[0].key).toBe("servers");
     expect(readFileSync(keyFile, "utf8")).toBe(KEY_A);
