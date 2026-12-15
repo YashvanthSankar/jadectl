@@ -182,7 +182,7 @@ jadectl next  →  work  →  jadectl progress / jadectl checkpoint  →  jadect
                     ↘  jadectl release --note "why" (stuck)
 ```
 
-1. `jadectl next`. If it says "Nothing to do right now.", stop.
+1. `jadectl next`. If there is nothing to do, it says where the person adds a task: stop and ask them.
 2. Read the memory and checkpoint it printed. Continue from "Next" without redoing "Done".
 3. Work. Run `jadectl progress "<what you're doing>"` at each step; it keeps the claim alive.
 4. After each meaningful step, and before stopping for any reason, run `jadectl checkpoint`.
